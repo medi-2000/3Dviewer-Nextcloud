@@ -291,7 +291,8 @@ class ThumbnailController extends BaseController
         $home = $this->rootFolder->getUserFolder($uid);
         $relative = $home->getRelativePath($file->getPath()) ?? '/' . $file->getName();
 
-        return dirname($relative);
+        // Nextcloud paths always use forward slashes, even when dirname returns a Windows root.
+        return str_replace(DIRECTORY_SEPARATOR, '/', dirname($relative));
     }
 
     /**
