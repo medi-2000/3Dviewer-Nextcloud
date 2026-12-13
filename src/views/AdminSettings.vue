@@ -35,6 +35,51 @@
 			</p>
 		</div>
 	</NcSettingsSection>
+	<NcSettingsSection
+		:name="t('threedviewer', 'Thumbnail camera')"
+		:description="t('threedviewer', 'All users see the same thumbnails. This setting leaves the interactive viewer unchanged.')">
+		<form class="thumbnail-camera" @submit.prevent="saveCamera(false)">
+			<div class="thumbnail-camera-fields">
+				<label for="tdv-thumbnail-view">
+					{{ t('threedviewer', 'View direction') }}
+					<select id="tdv-thumbnail-view"
+						v-model="camera.view"
+						:disabled="savingCamera"
+						@change="cameraStatus = ''">
+						<option value="angled">{{ t('threedviewer', 'Angled (default)') }}</option>
+						<option value="top">{{ t('threedviewer', 'Top') }}</option>
+						<option value="bottom">{{ t('threedviewer', 'Bottom') }}</option>
+						<option value="front">{{ t('threedviewer', 'Front') }}</option>
+						<option value="back">{{ t('threedviewer', 'Back') }}</option>
+						<option value="left">{{ t('threedviewer', 'Left') }}</option>
+						<option value="right">{{ t('threedviewer', 'Right') }}</option>
+					</select>
+				</label>
+				<label for="tdv-thumbnail-projection">
+					{{ t('threedviewer', 'Projection') }}
+					<select id="tdv-thumbnail-projection"
+						v-model="camera.projection"
+						:disabled="savingCamera"
+						@change="cameraStatus = ''">
+						<option value="perspective">{{ t('threedviewer', 'Perspective') }}</option>
+						<option value="orthographic">{{ t('threedviewer', 'Orthographic') }}</option>
+					</select>
+				</label>
+			</div>
+			<p>{{ t('threedviewer', 'After a change, thumbnails refresh as you browse folders or open models. Regenerate to retry with the saved settings.') }}</p>
+			<div class="thumbnail-camera-fields">
+				<NcButton variant="primary" :disabled="savingCamera || !cameraChanged" @click="saveCamera(false)">
+					{{ t('threedviewer', 'Save camera') }}
+				</NcButton>
+				<NcButton :disabled="savingCamera || cameraChanged" @click="saveCamera(true)">
+					{{ t('threedviewer', 'Regenerate thumbnails') }}
+				</NcButton>
+				<p role="status" aria-live="polite">
+					{{ cameraStatus }}
+				</p>
+			</div>
+		</form>
+	</NcSettingsSection>
 </template>
 
 <script>
@@ -54,7 +99,13 @@ export default {
 
 	data() {
 		const origins = readInitialState('embed-admin')?.origins
+		const profile = readInitialState('thumbnail-camera')
+		const camera = { view: profile?.view ?? 'angled', projection: profile?.projection ?? 'perspective' }
 		return {
+			camera,
+			savedCamera: { ...camera },
+			savingCamera: false,
+			cameraStatus: '',
 			text: Array.isArray(origins) ? origins.join('\n') : '',
 			saving: false,
 			// '', 'saved', 'off' or 'failed'
@@ -64,6 +115,10 @@ export default {
 	},
 
 	computed: {
+		cameraChanged() {
+			return this.camera.view !== this.savedCamera.view || this.camera.projection !== this.savedCamera.projection
+		},
+
 		statusText() {
 			switch (this.status) {
 			case 'saved':
@@ -79,6 +134,24 @@ export default {
 	},
 
 	methods: {
+		async saveCamera(regenerate) {
+			if (this.savingCamera || (regenerate ? this.cameraChanged : !this.cameraChanged)) {
+				return
+			}
+			this.savingCamera = true
+			this.cameraStatus = ''
+			try {
+				const { data } = await axios.put(generateUrl('/apps/threedviewer/admin/thumbnail-camera'), { ...this.camera, regenerate })
+				this.camera = { view: data.view, projection: data.projection }
+				this.savedCamera = { ...this.camera }
+				this.cameraStatus = this.t('threedviewer', 'Saved. Reopen a folder to refresh its thumbnails.')
+			} catch {
+				this.cameraStatus = this.t('threedviewer', 'Could not save the thumbnail camera settings.')
+			} finally {
+				this.savingCamera = false
+			}
+		},
+
 		async save() {
 			const origins = this.text.split('\n').map((line) => line.trim()).filter(Boolean)
 			this.saving = true
@@ -101,6 +174,36 @@ export default {
 </script>
 
 <style scoped>
+.thumbnail-camera {
+	display: grid;
+	gap: 16px;
+	max-width: 760px;
+}
+
+.thumbnail-camera-fields {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.thumbnail-camera label {
+	display: grid;
+	gap: 6px;
+	font-weight: 600;
+}
+
+.thumbnail-camera select {
+	min-width: 180px;
+	min-height: 44px;
+	border: 1px solid var(--color-border-maxcontrast);
+	border-radius: var(--border-radius-large);
+	padding-inline: 12px;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font: inherit;
+}
+
 .embed-admin {
 	display: flex;
 	flex-direction: column;

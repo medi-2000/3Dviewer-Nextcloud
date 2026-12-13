@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Unit\Service;
 
+use OCA\ThreeDViewer\Service\ThumbnailCamera;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
 use OCP\Files\IAppData;
@@ -25,6 +26,7 @@ class ThumbnailServiceTest extends TestCase
     private array $tree = [];
 
     private ThumbnailService $service;
+    private array $camera = ['revision' => '', 'previous' => ''];
 
     /** When set, creating a folder loses a race: the other request creates it first, then ours throws. */
     private bool $foldersRaced = false;
@@ -35,7 +37,27 @@ class ThumbnailServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->tree = [];
-        $this->service = new ThumbnailService($this->appData(), $this->createMock(LoggerInterface::class));
+        $camera = $this->createMock(ThumbnailCamera::class);
+        $camera->method('current')->willReturnCallback(fn (): array => $this->camera);
+        $this->service = new ThumbnailService($this->appData(), $this->createMock(LoggerInterface::class), $camera);
+    }
+
+    public function testKeepOldPngVisibleUntilNewCameraRendersTheSameVersion(): void
+    {
+        $old = $this->fixture('64x64.png');
+        $new = $this->fixture('64x64-other.png');
+        $this->service->store(7, 'one', $old);
+        $this->camera = ['revision' => '0123456789abcdef', 'previous' => ''];
+        $this->assertTrue($this->service->has(7, 'one'));
+        $this->assertFalse($this->service->has(7, 'one', true));
+        $this->assertSame($old, $this->service->get(7, 'one'));
+        $this->assertNull($this->service->get(7, 'two'));
+        $this->assertSame(ThumbnailStoreResult::Stored, $this->service->store(7, 'one', $new));
+        $this->assertSame($new, $this->service->get(7, 'one'));
+        $this->assertTrue($this->service->has(7, 'one', true));
+        $this->camera = ['revision' => 'fedcba9876543210', 'previous' => '0123456789abcdef'];
+        $this->assertFalse($this->service->has(7, 'one', true));
+        $this->assertSame($new, $this->service->get(7, 'one'));
     }
 
     public function testStoresAValidPng(): void
@@ -138,7 +160,7 @@ class ThumbnailServiceTest extends TestCase
         $appData = $this->createMock(IAppData::class);
         $appData->method('getFolder')->willThrowException(new NotFoundException('thumbnails-v2'));
         $appData->method('newFolder')->willThrowException(new NotPermittedException('read-only'));
-        $service = new ThumbnailService($appData, $this->createMock(LoggerInterface::class));
+        $service = new ThumbnailService($appData, $this->createMock(LoggerInterface::class), $this->createMock(ThumbnailCamera::class));
 
         $this->expectException(NotPermittedException::class);
         $service->store(7, '"abc"', $this->fixture('64x64.png'));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Settings;
 
 use OCA\ThreeDViewer\Service\EmbedOrigins;
+use OCA\ThreeDViewer\Service\ThumbnailCamera;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Settings\ISettings;
@@ -17,12 +18,14 @@ class Admin implements ISettings
     public function __construct(
         private readonly IInitialState $initialState,
         private readonly EmbedOrigins $origins,
+        private readonly ThumbnailCamera $camera,
     ) {
     }
 
     public function getForm(): TemplateResponse
     {
         $this->initialState->provideInitialState('embed-admin', ['origins' => $this->origins->list()]);
+        $this->initialState->provideInitialState('thumbnail-camera', $this->camera->current());
 
         return new TemplateResponse('threedviewer', 'settings-admin');
     }

@@ -46,6 +46,17 @@ const BYTES_PER_MB = 1048576
 // browser is assumed unable to make thumbnails and the page stops trying
 const BREAKER_LIMIT = 3
 
+/**
+ * A skipped file may render normally with a different camera. Keep the unmodified
+ * ETag for downloads, statistics and uploads.
+ *
+ * @param {ThumbnailStatus} status - Status from the server
+ * @return {string} Browser skip-list version
+ */
+function skipVersion(status) {
+	return status.camera?.revision ? status.etag + ':' + status.camera.revision : status.etag
+}
+
 /** @typedef {import('./thumbnailApi.js').ThumbnailStatus} ThumbnailStatus */
 
 /**
@@ -53,7 +64,7 @@ const BREAKER_LIMIT = 3
  * @property {import('./thumbnailSettings.js').ThumbnailSettings} settings - Limits to work within
  * @property {object} api - Server calls
  * @property {(fileIds: number[]) => Promise<Map<number, ThumbnailStatus>>} api.fetchStatus - See thumbnailApi.js
- * @property {(fileId: number, etag: string, blob: Blob) => Promise<string>} api.uploadThumbnail - See thumbnailApi.js
+ * @property {(fileId: number, etag: string, blob: Blob, cameraRevision?: string) => Promise<string>} api.uploadThumbnail - See thumbnailApi.js
  * @property {(fileId: number, etag: string, stats: object) => Promise<string>} [api.uploadModelStats] - See
  *   stats/statsApi.js; without it the models are not measured
  * @property {(fileId: number, filename: string, extension: string, dirPath: string, options: LoadOptions) => Promise<LoadResult>} load
@@ -262,14 +273,14 @@ export function createBackgroundQueue(deps) {
 			|| !canRenderInBackground(extensionOf(status.name))
 			|| !status.canEdit
 			|| status.hasThumbnail
-			|| skips.isSkipped(id, status.etag)
+			|| skips.isSkipped(id, skipVersion(status))
 			|| !(status.size <= settings.maxFileSizeMB * BYTES_PER_MB)) {
 			return null
 		}
 		if (status.size > settings.folderBudgetMB * BYTES_PER_MB) {
 			// No visit's budget can hold it; ending the visit would stop every visit here
 			logger.info('backgroundQueue', 'Model is larger than a whole folder budget', { fileId: id, size: status.size })
-			skips.markSkipped(id, status.etag)
+			skips.markSkipped(id, skipVersion(status))
 			return null
 		}
 		if (status.size > v.budget) {
@@ -299,7 +310,7 @@ export function createBackgroundQueue(deps) {
 		const remaining = deadline - now()
 		if (remaining <= 0) {
 			logger.info('backgroundQueue', 'Download used up the time limit', { fileId: id })
-			skips.markSkipped(id, status.etag)
+			skips.markSkipped(id, skipVersion(status))
 			return
 		}
 
@@ -314,6 +325,7 @@ export function createBackgroundQueue(deps) {
 					buffer: await mainFile.arrayBuffer(),
 					additionalFiles: dependencies,
 					name: status.name,
+					profile: status.camera,
 					measure: !status.hasStats,
 					onStats: (measured) => { stats = measured },
 				},
@@ -348,7 +360,7 @@ export function createBackgroundQueue(deps) {
 				noteFailure()
 			}
 			// It would fail the same way next visit; "Retry skipped files" clears this
-			skips.markSkipped(id, status.etag)
+			skips.markSkipped(id, skipVersion(status))
 			return
 		}
 		failureStreak = 0
@@ -358,7 +370,7 @@ export function createBackgroundQueue(deps) {
 
 		// The etag from before the download: if the file changed since, the server
 		// answers 'stale' and the next visit renders the new version
-		const outcome = await api.uploadThumbnail(id, status.etag, blob)
+		const outcome = await api.uploadThumbnail(id, status.etag, blob, status.camera?.revision)
 		if (outcome === 'stored') {
 			deps.onThumbnail?.(id, blob)
 		} else if (outcome !== 'exists') {
@@ -439,7 +451,7 @@ export function createBackgroundQueue(deps) {
 				if (bytesNeeded > settings.folderBudgetMB * BYTES_PER_MB) {
 					// No visit's budget can hold it; skip rather than download it every visit
 					logger.info('backgroundQueue', 'Model needs more than a whole folder budget', { fileId: id, bytesNeeded })
-					skips.markSkipped(id, status.etag)
+					skips.markSkipped(id, skipVersion(status))
 				} else {
 					// Not enough left this visit; the next one starts with a fresh budget
 					logger.info('backgroundQueue', 'Folder budget spent on a companion', { fileId: id, missingFiles })
@@ -450,7 +462,7 @@ export function createBackgroundQueue(deps) {
 			if (missingFiles.length > 0) {
 				// The viewer looks further for them and makes the first thumbnail
 				logger.info('backgroundQueue', 'Declared companions not found', { fileId: id, missingFiles })
-				skips.markSkipped(id, status.etag)
+				skips.markSkipped(id, skipVersion(status))
 				return null
 			}
 			return { mainFile, dependencies }
@@ -462,7 +474,7 @@ export function createBackgroundQueue(deps) {
 			v.budget -= received
 			if (timedOut) {
 				logger.info('backgroundQueue', 'Download used up the time limit', { fileId: id })
-				skips.markSkipped(id, status.etag)
+				skips.markSkipped(id, skipVersion(status))
 			} else if (error instanceof ThumbnailBudgetError) {
 				// Bigger than its status said: stop the visit here, as for any file that does not fit
 				v.ended = true
@@ -472,7 +484,7 @@ export function createBackgroundQueue(deps) {
 			} else {
 				// Refused by the server (gone, forbidden, too large for it)
 				logger.info('backgroundQueue', 'Could not download the model', { fileId: id, error })
-				skips.markSkipped(id, status.etag)
+				skips.markSkipped(id, skipVersion(status))
 			}
 			return null
 		} finally {

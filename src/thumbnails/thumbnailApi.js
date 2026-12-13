@@ -20,6 +20,7 @@ const MAX_IDS_PER_REQUEST = 200
  * @property {string} etag - Version of the file the status describes
  * @property {boolean} canEdit - Whether the user may write next to the file
  * @property {boolean} hasThumbnail - Whether this version already has a thumbnail
+ * @property {{view: string, projection: string, revision: string}} [camera] - Shared framing for this render
  * @property {boolean} [hasStats] - Whether this version was already measured (for the Files
  *   sidebar's "3D" tab); absent from a server that predates it, which reads as not measured
  */
@@ -54,14 +55,15 @@ export async function fetchStatus(fileIds) {
  * @param {number} fileId - Nextcloud file id
  * @param {string} etag - Version the thumbnail was rendered from, as the status reported it
  * @param {Blob} blob - The PNG
+ * @param {string} [cameraRevision] - Profile used when rendering this PNG
  * @return {Promise<'stored'|'exists'|'stale'|'forbidden'|'error'>} What the server did
  */
-export async function uploadThumbnail(fileId, etag, blob) {
+export async function uploadThumbnail(fileId, etag, blob, cameraRevision) {
 	const url = generateUrl('/apps/threedviewer/api/thumbnail/{fileId}', { fileId })
 	let status
 	try {
 		const response = await axios.post(url, blob, {
-			params: { etag },
+			params: cameraRevision ? { etag, cameraRevision } : { etag },
 			headers: { 'Content-Type': 'image/png' },
 		})
 		status = response.status

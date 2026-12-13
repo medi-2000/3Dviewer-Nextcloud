@@ -208,6 +208,7 @@ self.onmessage = async ({ data }) => {
 		const blob = await renderThumbnail(result.object3D, {
 			canvas: new OffscreenCanvas(SIZE, SIZE),
 			size: SIZE,
+			profile: data.profile,
 		})
 		self.postMessage({ ok: true, blob, stats })
 	} catch (error) {

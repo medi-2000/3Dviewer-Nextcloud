@@ -115,6 +115,18 @@ class ThumbnailControllerTest extends TestCase
         $this->home->method('getById')->willReturnCallback(static fn (int $id): array => $byId[$id] ?? []);
     }
 
+    public function testStaleCameraCannotPopulateTheNewProfile(): void
+    {
+        $this->filesById([7 => [$this->file('print.stl')]]);
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(true));
+        $profile = ['view' => 'top', 'projection' => 'orthographic', 'revision' => '0123456789abcdef'];
+        $this->thumbnails->method('renderProfile')->willReturn($profile);
+        $this->thumbnails->expects($this->never())->method('store');
+        $this->assertSame($profile, ((array) $this->controller->status('7')->getData()['files'])[7]['camera']);
+        $this->assertSame(412, $this->controller->storeThumbnail(7, '"e1"')->getStatus());
+        $this->assertSame(412, $this->controller->storeThumbnail(7, '"e1"', 'old')->getStatus());
+    }
+
     public function testStoresForCurrentVersion(): void
     {
         $this->filesById([7 => [$this->file('a.glb')]]);

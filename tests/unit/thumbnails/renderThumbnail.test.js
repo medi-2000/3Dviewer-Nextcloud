@@ -70,6 +70,19 @@ describe('renderThumbnail', () => {
 		expect(mockRenderers[0].setSize).toHaveBeenCalledWith(128, 128, false)
 	})
 
+	it('applies the camera without moving a model in the live scene', async () => {
+		const model = cube()
+		const parent = new THREE.Group()
+		parent.add(model)
+		const position = model.position.clone()
+		await renderThumbnail(model, { canvas: offscreenCanvas(), profile: { view: 'top', projection: 'orthographic' } })
+		const camera = mockRenderers[0].render.mock.calls[0][1]
+		expect(camera.isOrthographicCamera).toBe(true)
+		expect(camera.position.y).toBeGreaterThan(position.y)
+		expect(model.parent).toBe(parent)
+		expect(model.position).toEqual(position)
+	})
+
 	it('encodes a PNG through toBlob on an HTMLCanvasElement', async () => {
 		const canvas = domCanvas()
 

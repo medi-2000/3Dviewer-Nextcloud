@@ -10,10 +10,10 @@ use OCP\Files\SimpleFS\ISimpleFolder;
 use Psr\Log\LoggerInterface;
 
 /**
- * Stores one PNG thumbnail per file version, shared by everyone who can read the file.
+ * Stores one PNG per file version and camera revision, shared by every reader.
  *
  * Thumbnails live in Nextcloud's app data (not in user files), so they never show up in a
- * file list or in recents. Layout: `thumbnails-v2/<fileId>/<sha1(etag)>.png`. The ETag
+ * file list or in recents. Layout: thumbnails-v2/<fileId>/<sha1(etag)>[.<revision>].png. The ETag
  * changes whenever the file's content does, so a stale thumbnail can never be served for
  * a new version; the first thumbnail stored for a version is kept.
  */
@@ -28,6 +28,7 @@ class ThumbnailService
     public function __construct(
         private readonly IAppData $appData,
         private readonly LoggerInterface $logger,
+        private readonly ThumbnailCamera $camera,
     ) {
     }
 
@@ -50,7 +51,7 @@ class ThumbnailService
         }
 
         $folder = $this->ensureFileFolder($fileId);
-        $name = $this->fileName($etag);
+        $name = $this->fileName($etag, $this->camera->current()['revision']);
 
         if ($folder->fileExists($name)) {
             return ThumbnailStoreResult::Exists;
@@ -75,11 +76,25 @@ class ThumbnailService
         return ThumbnailStoreResult::Stored;
     }
 
-    public function has(int $fileId, string $etag): bool
+    /** @return array{view:string,projection:string,revision:string}|null */
+    public function renderProfile(): ?array
+    {
+        $profile = $this->camera->current();
+        unset($profile['previous']);
+        return $profile['revision'] === '' ? null : $profile;
+    }
+
+    public function has(int $fileId, string $etag, bool $currentOnly = false): bool
     {
         $folder = $this->findFileFolder($fileId);
-
-        return $folder !== null && $folder->fileExists($this->fileName($etag));
+        if ($folder !== null) {
+            foreach ($this->candidates($etag, $currentOnly) as $name) {
+                if ($folder->fileExists($name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -92,11 +107,14 @@ class ThumbnailService
             return null;
         }
 
-        try {
-            return $folder->getFile($this->fileName($etag))->getContent();
-        } catch (NotFoundException) {
-            return null;
+        foreach ($this->candidates($etag) as $name) {
+            try {
+                return $folder->getFile($name)->getContent();
+            } catch (NotFoundException) {
+                // While a replacement is pending the last PNG for this exact ETag is safe.
+            }
         }
+        return null;
     }
 
     /**
@@ -114,9 +132,19 @@ class ThumbnailService
         $this->logger->info('ThumbnailService: Thumbnails deleted', ['fileId' => $fileId]);
     }
 
-    private function fileName(string $etag): string
+    /** @return \Generator<int,string> */
+    private function candidates(string $etag, bool $currentOnly = false): \Generator
     {
-        return sha1($etag) . '.png';
+        $camera = $this->camera->current();
+        $revisions = $currentOnly ? [$camera['revision']] : [$camera['revision'], $camera['previous'], ''];
+        foreach (array_unique($revisions) as $revision) {
+            yield $this->fileName($etag, $revision);
+        }
+    }
+
+    private function fileName(string $etag, string $revision): string
+    {
+        return sha1($etag) . ($revision === '' ? '' : '.' . $revision) . '.png';
     }
 
     /**

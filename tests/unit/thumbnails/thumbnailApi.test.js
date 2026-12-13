@@ -47,6 +47,12 @@ describe('fetchStatus', () => {
 describe('uploadThumbnail', () => {
 	const blob = new Blob(['png'], { type: 'image/png' })
 
+	test('the camera revision is separate from the model etag', async () => {
+		axios.post.mockResolvedValueOnce({ status: 201 })
+		await uploadThumbnail(7, 'unchanged', blob, '0123456789abcdef')
+		expect(axios.post.mock.calls[0][2].params).toEqual({ etag: 'unchanged', cameraRevision: '0123456789abcdef' })
+	})
+
 	test.each([
 		[201, 'stored'],
 		[409, 'exists'],

@@ -90,6 +90,7 @@ describe('renderInWorker', () => {
 
 	it('resolves with the worker\'s blob and terminates it', async () => {
 		const input = job()
+		input.profile = { view: 'top', projection: 'orthographic' }
 		const promise = renderInWorker(input, { timeoutMs: 30000 })
 
 		const [worker] = workers
@@ -98,6 +99,7 @@ describe('renderInWorker', () => {
 		expect(message).toEqual(expect.objectContaining({
 			extension: 'stl',
 			buffer: input.buffer,
+			profile: input.profile,
 			additionalFiles: [],
 		}))
 		expect(transfer).toEqual([input.buffer])

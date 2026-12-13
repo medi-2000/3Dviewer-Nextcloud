@@ -49,6 +49,29 @@ beforeEach(() => {
 
 afterEach(() => document.body.replaceChildren())
 
+test('administrators can save the top view and regenerate the same profile explicitly', async () => {
+	put = jest.fn(async (_url, data) => ({ data }))
+	mount()
+	const select = (id, value) => {
+		const input = document.getElementById(id)
+		input.value = value
+		input.dispatchEvent(new Event('change'))
+	}
+	select('tdv-thumbnail-view', 'top')
+	select('tdv-thumbnail-projection', 'orthographic')
+	await vue.nextTick()
+	const [saveView, refresh] = document.querySelectorAll('.thumbnail-camera button')
+	expect(refresh.disabled).toBe(true)
+	saveView.click()
+	await flush()
+	expect(put).toHaveBeenCalledWith('/index.php/apps/threedviewer/admin/thumbnail-camera',
+		{ view: 'top', projection: 'orthographic', regenerate: false })
+	expect(saveView.disabled).toBe(true)
+	refresh.click()
+	await flush()
+	expect(put.mock.calls[1][1]).toEqual({ view: 'top', projection: 'orthographic', regenerate: true })
+})
+
 test('the section says what embedding is, and the textarea shows the stored list one per line', () => {
 	mount()
 

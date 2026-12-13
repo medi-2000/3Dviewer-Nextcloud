@@ -172,8 +172,8 @@ export async function captureForCurrentVersion({ fileId, extension, object3D, st
 	}
 
 	try {
-		const blob = await renderThumbnail(object3D, { canvas: document.createElement('canvas') })
-		const outcome = await uploadThumbnail(fileId, status.etag, blob)
+		const blob = await renderThumbnail(object3D, { canvas: document.createElement('canvas'), profile: status.camera })
+		const outcome = await uploadThumbnail(fileId, status.etag, blob, status.camera?.revision)
 
 		if (outcome === 'stored' || outcome === 'exists') {
 			return outcome

@@ -122,6 +122,16 @@ function setup({ statuses = {}, settings = {} } = {}) {
 	return { queue: createBackgroundQueue(deps), deps, table, skipped, state, resume, timers, fireTimers }
 }
 
+test('the Files queue uses the server camera and retries a previously skipped model for a new revision', async () => {
+	const camera = { view: 'top', projection: 'orthographic', revision: '0123456789abcdef' }
+	const { deps, queue, skipped } = setup({ statuses: { 1: status(1, { camera }) } })
+	skipped.add('1:etag-1')
+	queue.setFolder('/models', [1], new Set([1]))
+	await queue.idle()
+	expect(deps.render.mock.calls[0][0].profile).toEqual(camera)
+	expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, camera.revision)
+})
+
 /**
  * A load that reports `bytes` received, then hangs until its signal fires and rejects the
  * way fetch does.
@@ -249,7 +259,7 @@ describe('createBackgroundQueue', () => {
 		expect(loadedIds(deps.load)).toEqual([2])
 		expect(deps.skips.markSkipped).toHaveBeenCalledTimes(1)
 		expect(deps.skips.markSkipped).toHaveBeenCalledWith(1, 'etag-1')
-		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG)
+		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG, undefined)
 	})
 
 	it('ends the visit at a file that fits a whole budget but not what is left, without skipping it', async () => {
@@ -298,7 +308,7 @@ describe('createBackgroundQueue', () => {
 		expect(deps.skips.markSkipped).toHaveBeenCalledTimes(1)
 		expect(deps.skips.markSkipped).toHaveBeenCalledWith(1, 'etag-1')
 		expect(deps.api.uploadThumbnail).toHaveBeenCalledTimes(1)
-		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG)
+		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG, undefined)
 	})
 
 	it('an empty model is skipped, not uploaded', async () => {
@@ -345,10 +355,10 @@ describe('createBackgroundQueue', () => {
 		await queue.idle()
 
 		expect(deps.skips.markSkipped).not.toHaveBeenCalled()
-		expect(deps.api.uploadThumbnail).not.toHaveBeenCalledWith(1, expect.anything(), expect.anything())
+		expect(deps.api.uploadThumbnail.mock.calls.map(([id]) => id)).not.toContain(1)
 		// The rest of the old folder is dropped; the new one is worked through
 		expect(loadedIds(deps.load)).toEqual([1, 9])
-		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG)
+		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG, undefined)
 	})
 
 	it('a new folder visit gets a fresh budget', async () => {
@@ -399,7 +409,7 @@ describe('createBackgroundQueue', () => {
 		queue.setFolder('/models', [1], new Set())
 		await queue.idle()
 
-		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, undefined)
 		expect(deps.onThumbnail).toHaveBeenCalledWith(1, PNG)
 		expect(deps.onThumbnail.mock.invocationCallOrder[0]).toBeGreaterThan(deps.api.uploadThumbnail.mock.invocationCallOrder[0])
 	})
@@ -420,7 +430,7 @@ describe('createBackgroundQueue', () => {
 			expect(deps.api.fetchStatus).toHaveBeenCalledTimes(1)
 			expect(deps.api.fetchStatus).toHaveBeenCalledWith([1, 2])
 			expect(deps.api.fetchStatus.mock.invocationCallOrder[0]).toBeLessThan(deps.load.mock.invocationCallOrder[0])
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, undefined)
 			// 412 is safe: the next visit sees the new version
 			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
 		})
@@ -459,7 +469,7 @@ describe('createBackgroundQueue', () => {
 
 			// 300 MB of the 500 MB are spent, so the second 300 MB file stops the folder
 			expect(loadedIds(deps.load)).toEqual([1])
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, undefined)
 		})
 
 		it('takes the extension from the status name, lower case after the last dot', async () => {
@@ -537,7 +547,7 @@ describe('createBackgroundQueue', () => {
 
 			expect(deps.skips.markSkipped).toHaveBeenCalledWith(1, 'etag-1')
 			expect(deps.render).toHaveBeenCalledTimes(1)
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG, undefined)
 		})
 
 		it('a loader error on a file that downloaded fine marks it skipped', async () => {
@@ -589,7 +599,7 @@ describe('createBackgroundQueue', () => {
 			await expect(queue.idle()).resolves.toBeUndefined()
 
 			// The second file is still processed after the first one threw
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG, undefined)
 		})
 
 		it('a rejecting whenIdle ends the folder quietly', async () => {
@@ -622,7 +632,7 @@ describe('createBackgroundQueue', () => {
 
 			expect(deps.render).toHaveBeenCalledTimes(1)
 			expect(deps.api.uploadThumbnail).toHaveBeenCalledTimes(1)
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG, undefined)
 			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
 		})
 
@@ -799,7 +809,7 @@ describe('createBackgroundQueue', () => {
 
 			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
 			expect(loadedIds(deps.load)).toEqual([1, 9])
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG, undefined)
 		})
 
 		it('stop() mid-download aborts the request without skipping the file', async () => {
@@ -852,7 +862,7 @@ describe('createBackgroundQueue', () => {
 			await queue.idle()
 
 			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(3, 'etag-3', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(3, 'etag-3', PNG, undefined)
 		})
 
 		it('a worker that fails to start or crashes never marks the file skipped', async () => {
@@ -863,7 +873,7 @@ describe('createBackgroundQueue', () => {
 			await queue.idle()
 
 			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(2, 'etag-2', PNG, undefined)
 		})
 
 		it('the breaker stops the page after three failures in a row', async () => {
@@ -1013,7 +1023,7 @@ describe('createBackgroundQueue', () => {
 
 			expect(loadedIds(deps.load)).toEqual([1, 1])
 			expect(deps.api.uploadThumbnail).toHaveBeenCalledTimes(1)
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, undefined)
 		})
 
 		it('a model that needs more than the whole folder budget is skipped, so it is not downloaded every visit', async () => {
@@ -1091,7 +1101,7 @@ describe('createBackgroundQueue', () => {
 			// have stopped the page and this folder would get nothing
 			queue.setFolder('/other', [9], new Set())
 			await queue.idle()
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(9, 'etag-9', PNG, undefined)
 		})
 
 		it('an FBX that declares no textures at all is rendered as it is', async () => {
@@ -1107,7 +1117,7 @@ describe('createBackgroundQueue', () => {
 			await queue.idle()
 
 			expect(deps.render.mock.calls[0][0]).toMatchObject({ extension: 'fbx', additionalFiles: [] })
-			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+			expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, undefined)
 			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
 		})
 	})
@@ -1186,7 +1196,7 @@ describe('createBackgroundQueue measuring the models it renders', () => {
 		await queue.idle()
 
 		expect(deps.render.mock.calls[0][0]).toMatchObject({ name: 'model-1.glb', measure: true })
-		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG, undefined)
 		expect(deps.api.uploadModelStats).toHaveBeenCalledWith(1, 'etag-1', STATS)
 	})
 

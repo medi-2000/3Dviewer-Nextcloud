@@ -4,7 +4,7 @@
  *
  * Fixed-look thumbnail renderer. Every thumbnail, whether made in the viewer or in a
  * background worker, goes through here so they all look the same: transparent
- * background, the default lighting preset and the viewer's default camera framing.
+ * background, the default lighting preset and the shared thumbnail camera.
  *
  * Runs in a Web Worker as well as on the main thread, so it must not touch `document`
  * or `window`, and imports only plain-data config modules (not viewer-config.js) and
@@ -15,7 +15,6 @@ import {
 	AmbientLight,
 	Box3,
 	DirectionalLight,
-	PerspectiveCamera,
 	PointLight,
 	Scene,
 	WebGLRenderer,
@@ -23,7 +22,7 @@ import {
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { LIGHT_LAYOUT, LIGHTING_PRESETS } from '../config/lightingPresets.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
-import { computeCameraFit } from './cameraFit.js'
+import { thumbnailCamera } from './thumbnailCamera.js'
 import { EmptyModelError } from './errors.js'
 
 // Defined beside the worker's own errors; re-exported so callers keep one import site
@@ -87,10 +86,11 @@ function encodePng(canvas) {
  * @param {HTMLCanvasElement|OffscreenCanvas} options.canvas - Canvas to render on
  * @param {number} [options.size] - Width and height in pixels
  * @param {number} [options.fovDegrees] - Camera field of view, the viewer default when omitted
+ * @param {object} [options.profile] - Camera settings returned with the file status
  * @return {Promise<Blob>} The PNG
  * @throws {EmptyModelError} When the model has no geometry to frame
  */
-export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, fovDegrees } = {}) {
+export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, fovDegrees, profile } = {}) {
 	const renderer = new WebGLRenderer({
 		canvas,
 		alpha: true,
@@ -142,17 +142,10 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 			object3D.updateWorldMatrix(true, true)
 
 			const fov = fovDegrees ?? DEFAULT_CAMERA_FOV
-			const fit = computeCameraFit(new Box3().setFromObject(object3D), fov)
-			if (!fit) {
+			camera = thumbnailCamera(new Box3().setFromObject(object3D), fov, profile)
+			if (!camera) {
 				throw new EmptyModelError()
 			}
-
-			// Same near/far scaling the viewer applies after fitting
-			const distance = fit.position[2] - fit.target[2]
-			camera = new PerspectiveCamera(fov, 1, distance / 100, distance * 100)
-			camera.position.set(...fit.position)
-			camera.lookAt(...fit.target)
-			camera.updateMatrixWorld()
 
 			if (!splat) {
 				renderer.render(scene, camera)

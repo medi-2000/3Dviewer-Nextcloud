@@ -39,6 +39,7 @@ function abortError() {
  * @param {ArrayBuffer} job.buffer - The model file's bytes
  * @param {File[]} [job.additionalFiles] - Companion files (materials, textures, buffers)
  * @param {string} [job.name] - The file's name, which the measurement reads its format from
+ * @param {object} [job.profile] - Shared thumbnail camera
  * @param {boolean} [job.measure] - Also measure the model (stats/extractStats.js)
  * @param {(stats: ?object) => void} [job.onStats] - Called with the measurement, or null
  *   when the model could not be measured, just before the render resolves. Only with `measure`
@@ -166,6 +167,7 @@ function runInWorker(job, { timeoutMs, signal } = {}, result) {
 					usdKeys: file._usdKeys ?? null,
 				})),
 				name: job.name,
+				profile: job.profile,
 				measure: job.measure === true,
 				statsOnly: job.statsOnly === true,
 				// The worker has no page to read the app's web root from

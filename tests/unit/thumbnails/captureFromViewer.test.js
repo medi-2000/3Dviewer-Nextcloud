@@ -43,6 +43,15 @@ beforeEach(() => {
 })
 
 describe('captureForCurrentVersion', () => {
+	test('captures the same server revision as the background worker', async () => {
+		const camera = { view: 'top', projection: 'orthographic', revision: '0123456789abcdef' }
+		await captureForCurrentVersion({
+			fileId: 5, extension: '3mf', object3D: model, statuses: statusPromise(status({ camera })),
+		})
+		expect(renderThumbnail.mock.calls[0][1].profile).toEqual(camera)
+		expect(uploadThumbnail).toHaveBeenCalledWith(5, 'etag-1', PNG, camera.revision)
+	})
+
 	test('skips read-only files without rendering', async () => {
 		const result = await captureForCurrentVersion({
 			fileId: 5, extension: 'glb', object3D: model, statuses: statusPromise(status({ canEdit: false })),
@@ -81,7 +90,7 @@ describe('captureForCurrentVersion', () => {
 		const [rendered, options] = renderThumbnail.mock.calls[0]
 		expect(rendered).toBe(model)
 		expect(options.canvas.tagName).toBe('CANVAS')
-		expect(uploadThumbnail).toHaveBeenCalledWith(5, 'etag-1', PNG)
+		expect(uploadThumbnail).toHaveBeenCalledWith(5, 'etag-1', PNG, undefined)
 	})
 
 	// A splat's render waits for Spark's sort, and the open viewer's model is lent to the
@@ -142,7 +151,7 @@ describe('captureForCurrentVersion', () => {
 		expect(result).toBe('stored')
 		expect(fetchStatus).not.toHaveBeenCalled()
 		expect(uploadThumbnail).toHaveBeenCalledTimes(1)
-		expect(uploadThumbnail).toHaveBeenCalledWith(5, 'before-download', PNG)
+		expect(uploadThumbnail).toHaveBeenCalledWith(5, 'before-download', PNG, undefined)
 	})
 
 	test('a rejected status fetch is skipped, not thrown', async () => {

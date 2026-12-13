@@ -69,12 +69,13 @@ class ThumbnailController extends BaseController
      * The body is the raw PNG. `etag` names the version the browser rendered; it is only
      * compared with the file's current ETag, never used as the storage key.
      *
+     * @param string $cameraRevision Camera revision used to render the uploaded PNG
      * @param int $fileId The file to store a thumbnail for
      * @param string $etag The ETag of the version the thumbnail was rendered from
      */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/api/thumbnail/{fileId}')]
-    public function storeThumbnail(int $fileId, string $etag = ''): JSONResponse
+    public function storeThumbnail(int $fileId, string $etag = '', string $cameraRevision = ''): JSONResponse
     {
         $user = $this->userSession->getUser();
         if ($user === null) {
@@ -100,7 +101,8 @@ class ThumbnailController extends BaseController
             // The version is whatever the server says it is now; a client that rendered an
             // older one must not have its image filed under the newer ETag.
             $currentEtag = $file->getEtag();
-            if (!hash_equals($currentEtag, $etag)) {
+            $profile = $this->thumbnailService->renderProfile();
+            if (!hash_equals($currentEtag, $etag) || !hash_equals($profile['revision'] ?? '', $cameraRevision)) {
                 return new JSONResponse(['status' => 'stale'], Http::STATUS_PRECONDITION_FAILED);
             }
 
@@ -120,6 +122,9 @@ class ThumbnailController extends BaseController
         }
 
         if ($result === ThumbnailStoreResult::Stored) {
+            if ($profile !== null) {
+                $this->refreshPreview($file);
+            }
             $this->forgetCards($fileId);
         }
 
@@ -156,6 +161,7 @@ class ThumbnailController extends BaseController
             );
         }
 
+        $profile = $this->thumbnailService->renderProfile();
         $files = [];
         $etags = [];
         foreach ($parsed as $id) {
@@ -173,9 +179,12 @@ class ThumbnailController extends BaseController
                     'size' => (int) $file->getSize(),
                     'etag' => $etag,
                     'canEdit' => $access->canEdit,
-                    'hasThumbnail' => $this->thumbnailService->has($id, $etag),
+                    'hasThumbnail' => $this->thumbnailService->has($id, $etag, true),
                     'hasStats' => false,
                 ];
+                if ($profile !== null) {
+                    $files[$id]['camera'] = $profile;
+                }
                 $etags[$id] = $etag;
             } catch (\Throwable $e) {
                 // One bad file must not hide the thumbnails of the others.
@@ -198,6 +207,26 @@ class ThumbnailController extends BaseController
 
         // An empty PHP array would encode as `[]`; the client reads this as a map.
         return new JSONResponse(['files' => (object) $files]);
+    }
+
+    /**
+     * The file has not changed, so core still has its old resized previews.
+     * Nextcloud 35 has no public per-file eviction method in IPreview. Isolate
+     * the optional core adapter here and never dispatch a file write event.
+     */
+    private function refreshPreview(File $file): void
+    {
+        try {
+            $watcher = \OC\Preview\Watcher::class;
+            if (method_exists($watcher, 'postWrite')) {
+                \OCP\Server::get($watcher)->postWrite($file);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('Thumbnail stored but the preview cache could not be refreshed', [
+                'fileId' => $file->getId(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**
