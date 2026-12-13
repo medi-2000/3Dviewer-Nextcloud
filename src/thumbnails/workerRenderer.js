@@ -168,6 +168,7 @@ function runInWorker(job, { timeoutMs, signal } = {}, result) {
 				})),
 				name: job.name,
 				profile: job.profile,
+				manual: job.manual === true,
 				measure: job.measure === true,
 				statsOnly: job.statsOnly === true,
 				// The worker has no page to read the app's web root from

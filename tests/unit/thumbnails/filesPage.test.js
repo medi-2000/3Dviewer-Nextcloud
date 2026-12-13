@@ -260,6 +260,20 @@ describe('startFilesThumbnails', () => {
 		expect(createBackgroundQueue).not.toHaveBeenCalled()
 	})
 
+	test('a manual preview follows reused rows even with automatic capture off', async () => {
+		const table = filesList([{ id: 9201 }])
+		loadThumbnailSettings.mockResolvedValue({ ...SETTINGS, background: false })
+		await startFilesThumbnails()
+		swapRowIcon(document, 9201, new Blob(['png']))
+		table.rows[0].setAttribute('data-cy-files-list-row-fileid', '9202')
+		await Promise.resolve()
+		expect(table.querySelector('img.threedviewer-thumbnail')).toBeNull()
+		table.rows[0].setAttribute('data-cy-files-list-row-fileid', '9201')
+		await Promise.resolve()
+		expect(table.querySelector('img.threedviewer-thumbnail')?.dataset.fileid).toBe('9201')
+		expect(createBackgroundQueue).not.toHaveBeenCalled()
+	})
+
 	test('with background off, gives up for the rest of the page', async () => {
 		jest.useFakeTimers()
 		filesList([{ id: 1 }])

@@ -36,6 +36,13 @@ const STARTED_KEY = '__threedviewerFilesThumbnails'
 
 /** @type {Map<number, string>} Object URL of each thumbnail made on this page, oldest first */
 const thumbnailUrls = new Map()
+const ROW_CHANGES = {
+	childList: true,
+	subtree: true,
+	attributes: true,
+	attributeFilter: ['data-cy-files-list-row-fileid'],
+}
+let watchingIcons = false
 
 /**
  * @param {URL} url - A page URL
@@ -213,6 +220,12 @@ function rowIcon(root, fileId) {
  * @return {boolean} True when the thumbnail was put in place
  */
 export function swapRowIcon(root, fileId, blob) {
+	// Files recycles rows even when automatic capture is disabled. Start
+	// following those rows only once an actual preview has been supplied.
+	if (!watchingIcons && root === document) {
+		new MutationObserver(() => restoreThumbnails(document)).observe(document.body, ROW_CHANGES)
+		watchingIcons = true
+	}
 	const id = Number(fileId)
 	if (thumbnailUrls.has(id)) {
 		URL.revokeObjectURL(thumbnailUrls.get(id))
@@ -278,6 +291,7 @@ function isViewerOpen() {
  */
 function isPaused() {
 	return document.hidden || navigator.connection?.saveData === true || isViewerOpen()
+		|| document.getElementById('threedviewer-manual-thumbnails')?.getAttribute('aria-busy') === 'true'
 }
 
 /** @type {Set<() => void>} Callbacks waiting for the work to be allowed to go on */
@@ -399,6 +413,7 @@ export async function startFilesThumbnails() {
 		clearTimeout(timer)
 		observer?.disconnect()
 		document.removeEventListener('load', onPreviewLoad, true)
+		document.removeEventListener('threedviewer:manual-finished', checkResume)
 		window.removeEventListener('popstate', scheduleRefresh)
 	}
 
@@ -433,6 +448,7 @@ export async function startFilesThumbnails() {
 		}
 		if (queue) {
 			document.addEventListener('load', onPreviewLoad, true)
+			document.addEventListener('threedviewer:manual-finished', checkResume)
 			refresh()
 		} else {
 			shutDown()
@@ -486,16 +502,8 @@ export async function startFilesThumbnails() {
 	}
 
 	try {
-		observer = new MutationObserver(() => {
-			restoreThumbnails(document)
-			scheduleRefresh()
-		})
-		observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: ['data-cy-files-list-row-fileid'],
-		})
+		observer = new MutationObserver(scheduleRefresh)
+		observer.observe(document.body, ROW_CHANGES)
 		window.addEventListener('popstate', scheduleRefresh)
 		await refresh()
 	} catch (error) {

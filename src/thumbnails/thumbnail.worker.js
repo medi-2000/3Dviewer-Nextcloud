@@ -170,7 +170,12 @@ self.onmessage = async ({ data }) => {
 
 		// No scene: the loader hands the model back without adding it anywhere. No
 		// renderer either, so KTX2 textures are left untranscoded (the loader logs it).
-		const result = await loadModelByExtension(extension, buffer, {
+		const compact = data.manual && extension === '3mf'
+			? (await import('./largeThreeMF.js')).readLargeThreeMF(buffer)
+			: null
+		const result = compact
+			? { object3D: compact }
+			: await loadModelByExtension(extension, buffer, {
 			THREE,
 			additionalFiles,
 			fileExtension: extension,
@@ -223,7 +228,7 @@ self.onmessage = async ({ data }) => {
 		if (resources.refused.length > 0) {
 			// Told apart from a load that failed on its own, which the host counts
 			message.refused = true
-		} else if (xmlTooLarge) {
+		} else if (xmlTooLarge || error?.name === 'ThumbnailTooLargeError') {
 			// The file's size, which the host skips without counting it against the browser
 			message.tooLarge = true
 		}
