@@ -29,10 +29,11 @@ import { probeWorkerRendering, renderInWorker } from './workerRenderer.js'
  * @param {object} options - What the page provides
  * @param {import('./backgroundQueue.js').BackgroundQueueDeps['env']} options.env - Pause, resume and idle
  * @param {(fileId: number, blob: Blob) => void} options.onThumbnail - Told about each stored thumbnail
+ * @param {import('./backgroundQueue.js').BackgroundQueueDeps['onStatuses']} [options.onStatuses] - Active folder results
  * @return {Promise<?ReturnType<typeof createBackgroundQueue>>} The queue, or null when
  *   thumbnails are not made in the background
  */
-export async function createFilesQueue({ env, onThumbnail }) {
+export async function createFilesQueue({ env, onThumbnail, onStatuses }) {
 	if (!getCurrentUser()) {
 		return null
 	}
@@ -49,5 +50,6 @@ export async function createFilesQueue({ env, onThumbnail }) {
 		skips: { isSkipped, markSkipped },
 		env,
 		onThumbnail,
+		onStatuses,
 	})
 }

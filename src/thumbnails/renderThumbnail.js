@@ -23,6 +23,7 @@ import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { LIGHT_LAYOUT, LIGHTING_PRESETS } from '../config/lightingPresets.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { thumbnailCamera } from './thumbnailCamera.js'
+import { reliefRange, renderRelief } from './relief.js'
 import { EmptyModelError } from './errors.js'
 
 // Defined beside the worker's own errors; re-exported so callers keep one import site
@@ -142,13 +143,19 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 			object3D.updateWorldMatrix(true, true)
 
 			const fov = fovDegrees ?? DEFAULT_CAMERA_FOV
-			camera = thumbnailCamera(new Box3().setFromObject(object3D), fov, profile)
+			const bounds = new Box3().setFromObject(object3D)
+			camera = thumbnailCamera(bounds, fov, profile)
 			if (!camera) {
 				throw new EmptyModelError()
 			}
 
 			if (!splat) {
-				renderer.render(scene, camera)
+				const relief = reliefRange(object3D, bounds, camera, profile?.view)
+				if (relief) {
+					renderRelief(renderer, scene, camera, size, relief)
+				} else {
+					renderer.render(scene, camera)
+				}
 			}
 		})
 		if (splat) {

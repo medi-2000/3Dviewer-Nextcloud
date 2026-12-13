@@ -22,6 +22,7 @@ import { canRenderInBackground } from './formats.js'
 const EXCLUDED_VIEWS = new Set(['recent', 'trashbin', 'search'])
 const ROW_SELECTOR = '[data-cy-files-list-row-fileid]'
 const ICON_SELECTOR = '.files-list__row-icon'
+const PREVIEW_SELECTOR = 'img.files-list__row-icon-preview'
 const THUMBNAIL_CLASS = 'threedviewer-thumbnail'
 // Marks the Files app's icon nodes this module hid, to show them again
 const HIDDEN_ATTR = 'data-threedviewer-hidden'
@@ -331,6 +332,39 @@ function whenIdle() {
 }
 
 /**
+ * Files keys its cached previews by the file version. A different camera does
+ * not change that version. Only key a preview by the camera revision once the
+ * server has the replacement PNG, otherwise the fallback would be cached again.
+ *
+ * @param {HTMLImageElement} image - Files' own icon, including lazily loaded ones
+ * @param {Map<number, string>} ready - Confirmed revisions for this folder
+ */
+function refreshPreview(image, ready) {
+	const row = image.closest(ROW_SELECTOR)
+	if (!row || !image.src) {
+		return
+	}
+	const id = rowFileId(row)
+	const revision = ready.get(id)
+	if (!revision || !/^[a-f0-9]{16}$/.test(revision)) {
+		return
+	}
+	let url
+	try {
+		url = new URL(image.src)
+	} catch {
+		return
+	}
+	if (url.origin !== window.location.origin || !url.pathname.endsWith('/core/preview')
+		|| url.searchParams.get('fileId') !== String(id)
+		|| url.searchParams.get('tdv') === revision) {
+		return
+	}
+	url.searchParams.set('tdv', revision)
+	image.src = url.href
+}
+
+/**
  * Make thumbnails for the models in the folders the user browses in Files, if they are
  * logged in and have "Create thumbnails while browsing Files" on. Until a folder shows a
  * model, only the URL and the rendered rows are read; the first one loads filesQueue.js,
@@ -352,11 +386,19 @@ export async function startFilesThumbnails() {
 	let timer = null
 	let firstChange = 0
 	let observer = null
+	let currentFolder = null
+	const ready = new Map()
+	const onPreviewLoad = ({ target }) => {
+		if (ready.size && target.matches?.(PREVIEW_SELECTOR)) {
+			refreshPreview(target, ready)
+		}
+	}
 
 	// Stop watching the page: no queue will ever be made on it
 	const shutDown = () => {
 		clearTimeout(timer)
 		observer?.disconnect()
+		document.removeEventListener('load', onPreviewLoad, true)
 		window.removeEventListener('popstate', scheduleRefresh)
 	}
 
@@ -371,11 +413,26 @@ export async function startFilesThumbnails() {
 			queue = await createFilesQueue({
 				env: { isPaused, onResume, whenIdle },
 				onThumbnail: (fileId, blob) => swapRowIcon(document, fileId, blob),
+				onStatuses(statuses) {
+					for (const [id, status] of statuses) {
+						if (status.hasThumbnail && status.camera?.revision) {
+							ready.set(id, status.camera.revision)
+						} else {
+							ready.delete(id)
+						}
+					}
+					if (ready.size) {
+						for (const image of document.querySelectorAll(PREVIEW_SELECTOR)) {
+							refreshPreview(image, ready)
+						}
+					}
+				},
 			})
 		} catch (error) {
 			logger.warn('filesPage', 'Background thumbnails did not start', error)
 		}
 		if (queue) {
+			document.addEventListener('load', onPreviewLoad, true)
 			refresh()
 		} else {
 			shutDown()
@@ -388,13 +445,20 @@ export async function startFilesThumbnails() {
 	function refresh() {
 		const url = new URL(window.location.href)
 		if (!isEligibleFilesView(url)) {
+			currentFolder = null
+			ready.clear()
 			queue?.stop()
 			return null
 		}
 		const { ids, visible } = readRows(document)
 		if (queue) {
 			// Also for a folder without models, which ends the previous folder's visit
-			queue.setFolder(folderKey(url), ids, visible)
+			const folder = folderKey(url)
+			if (currentFolder !== folder) {
+				currentFolder = folder
+				ready.clear()
+			}
+			queue.setFolder(folder, ids, visible)
 			return null
 		}
 		if (ids.length > 0 && !loading) {

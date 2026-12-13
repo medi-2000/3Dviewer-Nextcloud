@@ -85,6 +85,7 @@ function skipVersion(status) {
  * @property {(cb: () => void, ms: number) => (() => void)} [env.setTimer] - Calls `cb` after
  *   `ms` and returns a cancel function; defaults to setTimeout
  * @property {(fileId: number, blob: Blob) => void} [onThumbnail] - Told about each stored thumbnail
+ * @property {(statuses: Map<number, ThumbnailStatus>) => void} [onStatuses] - Previews in the active folder
  */
 
 /**
@@ -522,6 +523,9 @@ export function createBackgroundQueue(deps) {
 						break
 					}
 					statuses?.forEach((entry, id) => v.statuses.set(id, entry))
+					if (statuses) {
+						deps.onStatuses?.(statuses)
+					}
 				}
 
 				const id = v.pending.shift()

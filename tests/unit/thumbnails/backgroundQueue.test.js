@@ -122,6 +122,16 @@ function setup({ statuses = {}, settings = {} } = {}) {
 	return { queue: createBackgroundQueue(deps), deps, table, skipped, state, resume, timers, fireTimers }
 }
 
+test('reports the active preview revision for a reader without downloading the model', async () => {
+	const entry = status(1, { hasThumbnail: true, canEdit: false, camera: { revision: '0123456789abcdef' } })
+	const { deps, queue } = setup({ statuses: { 1: entry } })
+	deps.onStatuses = jest.fn()
+	queue.setFolder('/models', [1])
+	await queue.idle()
+	expect(deps.onStatuses).toHaveBeenCalledWith(new Map([[1, entry]]))
+	expect(deps.load).not.toHaveBeenCalled()
+})
+
 test('the Files queue uses the server camera and retries a previously skipped model for a new revision', async () => {
 	const camera = { view: 'top', projection: 'orthographic', revision: '0123456789abcdef' }
 	const { deps, queue, skipped } = setup({ statuses: { 1: status(1, { camera }) } })

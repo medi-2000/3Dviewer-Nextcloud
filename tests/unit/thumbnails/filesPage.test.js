@@ -217,6 +217,35 @@ async function settle() {
 }
 
 describe('startFilesThumbnails', () => {
+	test('versions the cached Files icon only after the current PNG exists, including lazy sizes', async () => {
+		const table = filesList([{ id: 501 }, { id: 502 }])
+		const [ready, pending] = [...table.rows].map((row, i) => {
+			const img = document.createElement('img')
+			img.className = 'files-list__row-icon-preview'
+			img.src = '/index.php/core/preview?fileId=' + (501 + i) + '&x=128&v=abc'
+			row.querySelector('.files-list__row-icon').appendChild(img)
+			return img
+		})
+		await startFilesThumbnails()
+		const { onStatuses } = createBackgroundQueue.mock.calls[0][0]
+		const camera = { revision: 'abcdef0123456789' }
+		onStatuses(new Map([[501, { hasThumbnail: true, camera }], [502, { hasThumbnail: false, camera }]]))
+		expect(ready.src).toContain('fileId=501&x=128&v=abc&tdv=' + camera.revision)
+		expect(pending.src).not.toContain('tdv=')
+		ready.src = '/core/preview?fileId=501&x=32'
+		ready.dispatchEvent(new Event('load'))
+		const write = jest.spyOn(ready, 'src', 'set')
+		ready.dispatchEvent(new Event('load'))
+		expect(write).not.toHaveBeenCalled()
+		expect(ready.src).toContain('x=32&tdv=' + camera.revision)
+		write.mockRestore()
+		for (const src of ['/core/preview?fileId=502', 'https://other.invalid/core/preview?fileId=501', '/image?fileId=501']) {
+			ready.src = src
+			ready.dispatchEvent(new Event('load'))
+			expect(ready.src).not.toContain('tdv=')
+		}
+	})
+
 	test('does nothing without a user or with background off', async () => {
 		filesList([{ id: 1 }])
 		getCurrentUser.mockReturnValue(null)
