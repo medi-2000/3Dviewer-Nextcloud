@@ -222,11 +222,8 @@ export function swapRowIcon(root, fileId, blob) {
 	if (thumbnailUrls.size > MAX_REMEMBERED) {
 		const [oldestId, oldestUrl] = thumbnailUrls.entries().next().value
 		thumbnailUrls.delete(oldestId)
-		// Do not leave an img pointing at an already revoked object URL.
-		for (const img of root.querySelectorAll(`img.${THUMBNAIL_CLASS}`)) {
-			if (img.dataset.fileid === String(oldestId)) removeThumbnail(img)
-		}
 		URL.revokeObjectURL(oldestUrl)
+		restoreThumbnails(root)
 	}
 
 	const icon = rowIcon(root, id)
@@ -247,7 +244,7 @@ export function swapRowIcon(root, fileId, blob) {
  */
 function restoreThumbnails(root) {
 	for (const img of root.querySelectorAll(`img.${THUMBNAIL_CLASS}`)) {
-		if (img.closest(ROW_SELECTOR)?.getAttribute('data-cy-files-list-row-fileid') !== img.dataset.fileid) {
+		if (!thumbnailUrls.has(Number(img.dataset.fileid)) || img.closest(ROW_SELECTOR)?.getAttribute('data-cy-files-list-row-fileid') !== img.dataset.fileid) {
 			removeThumbnail(img)
 		}
 	}
