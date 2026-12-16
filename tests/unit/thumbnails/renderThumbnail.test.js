@@ -112,6 +112,21 @@ describe('renderThumbnail', () => {
 		expect(point.intensity).toBe(preset.point.intensity)
 	})
 
+	it('uses a top orthographic camera for print models and preserves the original material', async () => {
+		const model = cube()
+		const originalMaterial = model.material
+		await renderThumbnail(model, { canvas: domCanvas(), extension: 'stl', appearance: { background: '#ffffff' } })
+		const [renderer] = mockRenderers
+		const camera = renderer.render.mock.calls[0][1]
+		expect(camera).toBeInstanceOf(THREE.OrthographicCamera)
+		expect(camera.position.x).toBe(5)
+		expect(camera.position.z).toBe(1)
+		expect(camera.position.y).toBeGreaterThan(-3)
+		expect(camera.up.toArray()).toEqual([0, 0, -1])
+		expect(renderer.setClearColor).toHaveBeenCalledWith('#ffffff', 1)
+		expect(model.material).toBe(originalMaterial)
+	})
+
 	it('uses a custom field of view', async () => {
 		await renderThumbnail(cube(), { canvas: domCanvas(), fovDegrees: 40 })
 
