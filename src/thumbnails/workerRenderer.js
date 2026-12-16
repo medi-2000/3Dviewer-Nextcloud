@@ -166,6 +166,7 @@ function runInWorker(job, { timeoutMs, signal } = {}, result) {
 					usdKeys: file._usdKeys ?? null,
 				})),
 				name: job.name,
+				...(job.appearance ? { appearance: job.appearance } : {}),
 				measure: job.measure === true,
 				statsOnly: job.statsOnly === true,
 				// The worker has no page to read the app's web root from

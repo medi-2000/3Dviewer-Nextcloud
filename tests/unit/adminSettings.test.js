@@ -21,7 +21,8 @@ function mount() {
 	return mountSfc('views/AdminSettings', {}, {
 		'@nextcloud/vue': { NcSettingsSection, NcButton },
 		'@nextcloud/router': { generateUrl: (path) => `/index.php${path}` },
-		'@nextcloud/axios': { default: { put } },
+		'@nextcloud/axios': { default: { put, get: jest.fn(async () => ({ data: { appearance: {} } })) } },
+		'../thumbnails/printPreview.js': { printPreviewProfile: (raw = {}) => ({ view: 'top', color: '#69b5dc', background: 'transparent', light: 100, relief: 100, padding: 5, ...raw }) },
 		'../utils/initialState.js': { readInitialState: (key) => (key === 'embed-admin' ? stored : null) },
 	})
 }

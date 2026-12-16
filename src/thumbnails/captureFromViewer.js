@@ -10,6 +10,8 @@ import { isPublicShare } from '../composables/usePublicShare.js'
 import { logger } from '../utils/logger.js'
 import { EmptyModelError } from './errors.js'
 import { isThumbnailFormat } from './formats.js'
+import { loadPrintAppearance } from './printAppearanceApi.js'
+import { isPrintPreview } from './printPreview.js'
 import { renderThumbnail } from './renderThumbnail.js'
 import { fetchStatus, uploadThumbnail } from './thumbnailApi.js'
 
@@ -172,7 +174,8 @@ export async function captureForCurrentVersion({ fileId, extension, object3D, st
 	}
 
 	try {
-		const blob = await renderThumbnail(object3D, { canvas: document.createElement('canvas') })
+		const appearance = isPrintPreview(extension) ? await loadPrintAppearance() : undefined
+		const blob = await renderThumbnail(object3D, { canvas: document.createElement('canvas'), extension, appearance })
 		const outcome = await uploadThumbnail(fileId, status.etag, blob)
 
 		if (outcome === 'stored' || outcome === 'exists') {

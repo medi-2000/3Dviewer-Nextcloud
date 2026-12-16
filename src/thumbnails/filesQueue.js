@@ -18,6 +18,7 @@ import { createBackgroundQueue } from './backgroundQueue.js'
 import { isSkipped, markSkipped } from './skipList.js'
 import { uploadModelStats } from '../stats/statsApi.js'
 import { fetchStatus, uploadThumbnail } from './thumbnailApi.js'
+import { loadPrintAppearance } from './printAppearanceApi.js'
 import { loadThumbnailSettings } from './thumbnailSettings.js'
 import { probeWorkerRendering, renderInWorker } from './workerRenderer.js'
 
@@ -40,8 +41,10 @@ export async function createFilesQueue({ env, onThumbnail }) {
 	if (!settings.background) {
 		return null
 	}
+	const appearance = await loadPrintAppearance()
 	return createBackgroundQueue({
 		settings,
+		appearance,
 		api: { fetchStatus, uploadThumbnail, uploadModelStats },
 		load: loadModelForBackground,
 		render: renderInWorker,

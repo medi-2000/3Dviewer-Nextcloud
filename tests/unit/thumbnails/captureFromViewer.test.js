@@ -14,6 +14,7 @@ import { uploadModelStats } from '../../../src/stats/statsApi.js'
 
 jest.mock('../../../src/thumbnails/thumbnailApi.js')
 jest.mock('../../../src/thumbnails/renderThumbnail.js')
+jest.mock('../../../src/thumbnails/printAppearanceApi.js', () => ({ loadPrintAppearance: jest.fn(async () => ({ view: 'top' })) }))
 jest.mock('../../../src/stats/extractStats.js', () => ({ extractModelStats: jest.fn() }))
 jest.mock('../../../src/stats/statsApi.js', () => ({ uploadModelStats: jest.fn() }))
 jest.mock('../../../src/composables/usePublicShare.js', () => ({ isPublicShare: jest.fn(() => false) }))

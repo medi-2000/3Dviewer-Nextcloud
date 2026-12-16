@@ -35,12 +35,39 @@
 			</p>
 		</div>
 	</NcSettingsSection>
+	<NcSettingsSection name="Print model thumbnails (STL / 3MF)"
+		description="Shared appearance for newly generated thumbnails. Existing previews remain untouched.">
+		<div class="embed-admin">
+			<label>View
+				<select v-model="appearance.view">
+					<option value="top">Top</option>
+					<option value="isometric">Isometric</option>
+					<option value="front">Front</option>
+					<option value="right">Right</option>
+				</select>
+			</label>
+			<label>Model color <input v-model="appearance.color" type="color"></label>
+			<label><input v-model="transparent" type="checkbox"> Transparent background</label>
+			<label v-if="!transparent">Background color <input v-model="backgroundColor" type="color"></label>
+			<label>Lighting {{ appearance.light }}% <input v-model.number="appearance.light" type="range" min="50"
+					max="200"></label>
+			<label>Relief {{ appearance.relief }}% <input v-model.number="appearance.relief" type="range" min="0"
+					max="200"></label>
+			<label>Padding {{ appearance.padding }}% <input v-model.number="appearance.padding" type="range" min="2"
+					max="20"></label>
+			<NcButton :disabled="savingAppearance || !appearanceLoaded" @click="saveAppearance">
+				{{ t('threedviewer', 'Save') }}
+			</NcButton>
+			<p role="status">{{ appearanceStatus }}</p>
+		</div>
+	</NcSettingsSection>
 </template>
 
 <script>
 import { NcSettingsSection, NcButton } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
 import axios from '@nextcloud/axios'
+import { printPreviewProfile } from '../thumbnails/printPreview.js'
 import { readInitialState } from '../utils/initialState.js'
 
 /**
@@ -60,6 +87,22 @@ export default {
 			// '', 'saved', 'off' or 'failed'
 			status: '',
 			invalid: [],
+			appearance: printPreviewProfile(),
+			transparent: true,
+			backgroundColor: '#ffffff',
+			appearanceLoaded: false,
+			savingAppearance: false,
+			appearanceStatus: '',
+		}
+	},
+
+	async mounted() {
+		try {
+			const { data } = await axios.get(generateUrl('/apps/threedviewer/print-appearance'))
+			this.setAppearance(data.appearance)
+			this.appearanceLoaded = true
+		} catch {
+			this.appearanceStatus = 'Could not load thumbnail settings.'
 		}
 	},
 
@@ -79,6 +122,24 @@ export default {
 	},
 
 	methods: {
+		setAppearance(raw) {
+			this.appearance = printPreviewProfile(raw)
+			this.transparent = this.appearance.background === 'transparent'
+			this.backgroundColor = this.transparent ? '#ffffff' : this.appearance.background
+		},
+		async saveAppearance() {
+			this.savingAppearance = true
+			try {
+				const appearance = { ...this.appearance, background: this.transparent ? 'transparent' : this.backgroundColor }
+				const { data } = await axios.put(generateUrl('/apps/threedviewer/print-appearance'), { appearance })
+				this.setAppearance(data.appearance)
+				this.appearanceStatus = this.t('threedviewer', 'Saved')
+			} catch {
+				this.appearanceStatus = 'Could not save thumbnail settings.'
+			} finally {
+				this.savingAppearance = false
+			}
+		},
 		async save() {
 			const origins = this.text.split('\n').map((line) => line.trim()).filter(Boolean)
 			this.saving = true

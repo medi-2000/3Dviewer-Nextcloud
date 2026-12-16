@@ -223,6 +223,7 @@ export function swapRowIcon(root, fileId, blob) {
 		const [oldestId, oldestUrl] = thumbnailUrls.entries().next().value
 		thumbnailUrls.delete(oldestId)
 		URL.revokeObjectURL(oldestUrl)
+		restoreThumbnails(root)
 	}
 
 	const icon = rowIcon(root, id)
@@ -243,7 +244,7 @@ export function swapRowIcon(root, fileId, blob) {
  */
 function restoreThumbnails(root) {
 	for (const img of root.querySelectorAll(`img.${THUMBNAIL_CLASS}`)) {
-		if (img.closest(ROW_SELECTOR)?.getAttribute('data-cy-files-list-row-fileid') !== img.dataset.fileid) {
+		if (!thumbnailUrls.has(Number(img.dataset.fileid)) || img.closest(ROW_SELECTOR)?.getAttribute('data-cy-files-list-row-fileid') !== img.dataset.fileid) {
 			removeThumbnail(img)
 		}
 	}

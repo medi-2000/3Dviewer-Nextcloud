@@ -16,6 +16,9 @@ import {
 	Box3,
 	DirectionalLight,
 	PerspectiveCamera,
+	OrthographicCamera,
+	MeshStandardMaterial,
+	DoubleSide,
 	PointLight,
 	Scene,
 	WebGLRenderer,
@@ -24,6 +27,7 @@ import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { LIGHT_LAYOUT, LIGHTING_PRESETS } from '../config/lightingPresets.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { computeCameraFit } from './cameraFit.js'
+import { isPrintPreview, printCameraFit, printPreviewProfile } from './printPreview.js'
 import { EmptyModelError } from './errors.js'
 
 // Defined beside the worker's own errors; re-exported so callers keep one import site
@@ -90,7 +94,7 @@ function encodePng(canvas) {
  * @return {Promise<Blob>} The PNG
  * @throws {EmptyModelError} When the model has no geometry to frame
  */
-export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, fovDegrees } = {}) {
+export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, fovDegrees, extension, appearance } = {}) {
 	const renderer = new WebGLRenderer({
 		canvas,
 		alpha: true,
@@ -105,6 +109,9 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	// A splat is drawn by Spark, after its sort for the camera (splats/sparkHost.js)
 	const splat = Boolean(object3D.userData?.tdvSplat)
 	let spark = null
+	let printMaterial = null
+	const print = isPrintPreview(extension) && !splat
+	const profile = printPreviewProfile(appearance)
 
 	/**
 	 * Take the model out of the temporary scene and back under its original parent.
@@ -125,7 +132,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	}
 
 	try {
-		renderer.setClearColor(0x000000, 0)
+		renderer.setClearColor(print && profile.background !== 'transparent' ? profile.background : 0x000000, print && profile.background !== 'transparent' ? 1 : 0)
 		renderer.setPixelRatio(1)
 		renderer.setSize(size, size, false)
 
@@ -134,12 +141,56 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 		// relative to the scene, which is what both the fit and the render use.
 		scene.add(object3D)
 		moved = true
-		addDefaultLights(scene)
+		if (!print) {
+			addDefaultLights(scene)
+		}
 
 		// The model as it is, whatever a viewer tool is showing of it, for the fit as well
 		// as the render: a part a tool moved is framed where the model puts it
 		withOwnDisplayState(object3D, () => {
 			object3D.updateWorldMatrix(true, true)
+
+		if (print) {
+				const box = new Box3().setFromObject(object3D)
+				const fit = printCameraFit(box.min.toArray(), box.max.toArray(), profile)
+				if (!fit) {
+					throw new EmptyModelError()
+				}
+				const { radius, near, far, position, center, up, right, direction } = fit
+				camera = new OrthographicCamera(-radius, radius, radius, -radius, near, far)
+				camera.position.set(...position)
+				camera.up.set(...up)
+				camera.lookAt(...center)
+				camera.updateMatrixWorld()
+				const level = profile.light / 100
+				scene.add(new AmbientLight(0xffffff, 0.65 * level))
+				const key = new DirectionalLight(0xffffff, 2.1 * level)
+				key.position.set(...center.map((v, i) => v + radius * (direction[i] + 0.4 * right[i] + 0.4 * up[i])))
+				key.target.position.set(...center)
+				scene.add(key, key.target)
+				// A temporary override avoids changing the user's materials or geometry.
+				// Depth shading differentiates recessed surfaces even in a true top view.
+				let textured = false
+				object3D.traverse((part) => {
+					const materials = Array.isArray(part.material) ? part.material : [part.material]
+					if (materials.some(material => material?.map || material?.vertexColors)) {
+						textured = true
+					}
+				})
+				if (!textured) {
+					printMaterial = new MeshStandardMaterial({ color: profile.color, roughness: 0.85, metalness: 0, side: DoubleSide })
+					printMaterial.onBeforeCompile = (shader) => {
+						shader.uniforms.printRelief = { value: 0.28 * profile.relief / 100 }
+						shader.fragmentShader = 'uniform float printRelief;\n' + shader.fragmentShader.replace(
+							'#include <color_fragment>',
+							'#include <color_fragment>\n diffuseColor.rgb *= 1.0 - printRelief * clamp(gl_FragCoord.z, 0.0, 1.0);',
+						)
+					}
+					scene.overrideMaterial = printMaterial
+				}
+				renderer.render(scene, camera)
+				return
+			}
 
 			const fov = fovDegrees ?? DEFAULT_CAMERA_FOV
 			const fit = computeCameraFit(new Box3().setFromObject(object3D), fov)
@@ -176,6 +227,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	} finally {
 		spark?.dispose()
 		restoreModel()
+		printMaterial?.dispose()
 		scene.clear()
 		renderer.dispose()
 		renderer.forceContextLoss()
