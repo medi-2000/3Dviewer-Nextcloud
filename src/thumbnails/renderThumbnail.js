@@ -174,7 +174,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 				key.position.set(...center.map((v, i) => v + extent * (0.85 * direction[i] - 1.4 * right[i] + 1.2 * up[i])))
 				key.target.position.set(...center)
 				scene.add(key, key.target)
-				if (profile.relief > 0) {
+				if (profile.relief > 0 && renderer.shadowMap) {
 					renderer.shadowMap.enabled = true
 					renderer.shadowMap.type = PCFShadowMap
 					key.castShadow = true

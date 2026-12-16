@@ -1,0 +1,43 @@
+name: CooKiBooKi AI8 test package
+on:
+  push:
+    branches:
+      - feature/print-relief-ai8-prototype
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+      - name: Test isolated AI8 renderer
+        run: docker build -t tdv-ai8-test tools/ai8
+      - name: Test isolated worker runtime
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --pids-limit 32 --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,size=64m --entrypoint python3 tdv-ai8-test -m unittest discover -v
+      - name: Test renderer
+        run: |
+          npm ci
+          npm test -- --runInBand tests/unit/thumbnails
+      - name: Build production assets
+        run: npm run build
+      - name: PHP and package
+        run: |
+          composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader
+          find lib appinfo -name '*.php' -print0 | xargs -0 -n1 php -l
+          mkdir -p /tmp/tdv-package/threedviewer
+          rsync -a --exclude=.git --exclude=.github --exclude=node_modules --exclude=tests --exclude=vendor-bin --exclude=coverage --exclude=__pycache__ ./ /tmp/tdv-package/threedviewer/
+          tar -czf /tmp/threedviewer-cookibooki-ai8.tar.gz -C /tmp/tdv-package threedviewer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: threedviewer-cookibooki-ai8
+          path: /tmp/threedviewer-cookibooki-ai8.tar.gz
