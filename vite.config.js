@@ -19,6 +19,7 @@ const workerPrefix = (chunk) => (
 const appConfig = createAppConfig(
   {
     main: 'src/main.js',
+    'ai8-files-preview-queue': 'src/ai8-files-preview.js',
     'settings-personal': 'src/settings-personal.js',
     'settings-admin': 'src/settings-admin.js',
     embed: 'src/embed.js',

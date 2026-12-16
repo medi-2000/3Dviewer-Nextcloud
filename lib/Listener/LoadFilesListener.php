@@ -36,5 +36,6 @@ class LoadFilesListener implements IEventListener
         // Load our viewer handler script
         // This registers the handler with OCA.Viewer before Files app renders
         Util::addScript('threedviewer', 'threedviewer-main');
+        Util::addScript('threedviewer', 'threedviewer-ai8-files-preview-queue');
     }
 }

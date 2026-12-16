@@ -115,7 +115,7 @@ class SettingsController extends Controller
         $isColor = static fn (mixed $value): bool => is_string($value) && preg_match('/^#[0-9a-f]{6}$/iD', $value) === 1;
 
         return [
-            'view' => in_array($view, ['top', 'isometric', 'front', 'right'], true) ? (string) $view : 'top',
+            'view' => in_array($view, ['top', 'isometric', 'front', 'right'], true) ? $view : 'top',
             'color' => $isColor($color) ? (string) $color : '#69b5dc',
             'background' => $isColor($background) || $background === 'transparent' ? (string) $background : 'transparent',
             'light' => $number('light', 50, 200, 100),

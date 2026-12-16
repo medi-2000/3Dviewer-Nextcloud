@@ -18,6 +18,7 @@ use OCA\ThreeDViewer\Listener\ReferenceInvalidationListener;
 use OCA\ThreeDViewer\Listener\RenderReferenceListener;
 use OCA\ThreeDViewer\Listener\ThumbnailInvalidationListener;
 use OCA\ThreeDViewer\Notification\Notifier;
+use OCA\ThreeDViewer\Preview\Ai8PreviewProvider;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
 use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
 use OCA\ThreeDViewer\Repair\RegisterThreeDMimeTypes;
@@ -86,6 +87,7 @@ class Application extends App implements IBootstrap
         // is derived from the supported formats, because not every one is a model/* type
         // (ifc, fcstd and gcode are not), and generic types like octet-stream stay out.
         $context->registerPreviewProvider(ModelPreviewProvider::class, SupportedFormats::getPreviewMimeRegex());
+        $context->registerPreviewProvider(Ai8PreviewProvider::class, Ai8PreviewProvider::MIME_REGEX);
 
         // Register file index listener to automatically update index on file changes
         $context->registerEventListener(NodeCreatedEvent::class, FileIndexListener::class);

@@ -17,7 +17,8 @@ import {
 	DirectionalLight,
 	PerspectiveCamera,
 	OrthographicCamera,
-	MeshStandardMaterial,
+	MeshLambertMaterial,
+	PCFShadowMap,
 	DoubleSide,
 	PointLight,
 	Scene,
@@ -110,6 +111,8 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	const splat = Boolean(object3D.userData?.tdvSplat)
 	let spark = null
 	let printMaterial = null
+	let printKey = null
+	const shadowState = []
 	const print = isPrintPreview(extension) && !splat
 	const profile = printPreviewProfile(appearance)
 
@@ -150,24 +153,48 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 		withOwnDisplayState(object3D, () => {
 			object3D.updateWorldMatrix(true, true)
 
-		if (print) {
+			if (print) {
 				const box = new Box3().setFromObject(object3D)
 				const fit = printCameraFit(box.min.toArray(), box.max.toArray(), profile)
 				if (!fit) {
 					throw new EmptyModelError()
 				}
-				const { radius, near, far, position, center, up, right, direction } = fit
+				const { radius, near, far, position, center, up, right, direction, depthMin, depthSpan } = fit
 				camera = new OrthographicCamera(-radius, radius, radius, -radius, near, far)
 				camera.position.set(...position)
 				camera.up.set(...up)
 				camera.lookAt(...center)
 				camera.updateMatrixWorld()
 				const level = profile.light / 100
-				scene.add(new AmbientLight(0xffffff, 0.65 * level))
-				const key = new DirectionalLight(0xffffff, 2.1 * level)
-				key.position.set(...center.map((v, i) => v + radius * (direction[i] + 0.4 * right[i] + 0.4 * up[i])))
+				scene.add(new AmbientLight(0xffffff, 0.42 * level))
+				const key = new DirectionalLight(0xffffff, 1.65 * level)
+				printKey = key
+				const extent = Math.max(radius, ...box.getSize(box.min.clone()).toArray())
+				// Raking light makes vertical edges and recessed details legible.
+				key.position.set(...center.map((v, i) => v + extent * (0.85 * direction[i] - 1.4 * right[i] + 1.2 * up[i])))
 				key.target.position.set(...center)
 				scene.add(key, key.target)
+				if (profile.relief > 0 && renderer.shadowMap) {
+					renderer.shadowMap.enabled = true
+					renderer.shadowMap.type = PCFShadowMap
+					key.castShadow = true
+					key.shadow.mapSize.set(1024, 1024)
+					const shadowCamera = key.shadow.camera
+					shadowCamera.left = shadowCamera.bottom = -extent
+					shadowCamera.right = shadowCamera.top = extent
+					shadowCamera.near = radius * 0.001
+					shadowCamera.far = extent * 5
+					shadowCamera.updateProjectionMatrix()
+					key.shadow.bias = -0.00015
+					key.shadow.normalBias = radius * 0.0005
+					object3D.traverse(child => {
+						if (!child.isMesh) {
+							return
+						}
+						shadowState.push([child, child.castShadow, child.receiveShadow])
+						child.castShadow = child.receiveShadow = true
+					})
+				}
 				// A temporary override avoids changing the user's materials or geometry.
 				// Depth shading differentiates recessed surfaces even in a true top view.
 				let textured = false
@@ -178,12 +205,14 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 					}
 				})
 				if (!textured) {
-					printMaterial = new MeshStandardMaterial({ color: profile.color, roughness: 0.85, metalness: 0, side: DoubleSide })
+					printMaterial = new MeshLambertMaterial({ color: profile.color, side: DoubleSide })
 					printMaterial.onBeforeCompile = (shader) => {
-						shader.uniforms.printRelief = { value: 0.28 * profile.relief / 100 }
-						shader.fragmentShader = 'uniform float printRelief;\n' + shader.fragmentShader.replace(
+						shader.uniforms.printRelief = { value: Math.min(0.8, 0.55 * profile.relief / 100) }
+						shader.uniforms.printDepthMin = { value: depthMin }
+						shader.uniforms.printDepthSpan = { value: Math.max(depthSpan, 0.0001) }
+						shader.fragmentShader = 'uniform float printRelief;\nuniform float printDepthMin;\nuniform float printDepthSpan;\n' + shader.fragmentShader.replace(
 							'#include <color_fragment>',
-							'#include <color_fragment>\n diffuseColor.rgb *= 1.0 - printRelief * clamp(gl_FragCoord.z, 0.0, 1.0);',
+							'#include <color_fragment>\n diffuseColor.rgb *= 1.0 - printRelief * clamp((gl_FragCoord.z - printDepthMin) / printDepthSpan, 0.0, 1.0);',
 						)
 					}
 					scene.overrideMaterial = printMaterial
@@ -220,12 +249,21 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 		// called, so give a live model back to its parent before awaiting the encode:
 		// the viewer's frame loop must not draw without it in the meantime.
 		const encoded = encodePng(canvas)
+		for (const [mesh, cast, receive] of shadowState.splice(0)) {
+			mesh.castShadow = cast
+			mesh.receiveShadow = receive
+		}
 		restoreModel()
 
 		// Encode before the context is lost, or the drawing buffer is gone
 		return await encoded
 	} finally {
 		spark?.dispose()
+		for (const [mesh, cast, receive] of shadowState) {
+			mesh.castShadow = cast
+			mesh.receiveShadow = receive
+		}
+		printKey?.shadow.dispose()
 		restoreModel()
 		printMaterial?.dispose()
 		scene.clear()
