@@ -70,7 +70,10 @@ class SettingsController extends Controller
         return new DataResponse([]);
     }
 
-    /** Read the shared print thumbnail appearance; it is not a user preference. */
+    /**
+     * Read the shared print thumbnail appearance; it is not a user preference.
+     * @psalm-suppress MixedAssignment JSON is untrusted until checked below.
+     */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/print-appearance')]
     public function getPrintAppearance(): DataResponse
@@ -94,6 +97,11 @@ class SettingsController extends Controller
         return new DataResponse(['appearance' => $appearance]);
     }
 
+    /**
+     * @param array<array-key, mixed> $raw
+     * @return array<string, int|string>
+     * @psalm-suppress MixedAssignment Each untrusted field is validated before use.
+     */
     private function normalizePrintAppearance(array $raw): array
     {
         $view = $raw['view'] ?? null;
@@ -107,9 +115,9 @@ class SettingsController extends Controller
         $isColor = static fn (mixed $value): bool => is_string($value) && preg_match('/^#[0-9a-f]{6}$/iD', $value) === 1;
 
         return [
-            'view' => in_array($view, ['top', 'isometric', 'front', 'right'], true) ? $view : 'top',
-            'color' => $isColor($color) ? $color : '#69b5dc',
-            'background' => $isColor($background) || $background === 'transparent' ? $background : 'transparent',
+            'view' => in_array($view, ['top', 'isometric', 'front', 'right'], true) ? (string) $view : 'top',
+            'color' => $isColor($color) ? (string) $color : '#69b5dc',
+            'background' => $isColor($background) || $background === 'transparent' ? (string) $background : 'transparent',
             'light' => $number('light', 50, 200, 100),
             'relief' => $number('relief', 0, 200, 100),
             'padding' => $number('padding', 2, 20, 5),

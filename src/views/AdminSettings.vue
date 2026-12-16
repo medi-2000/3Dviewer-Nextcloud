@@ -49,9 +49,12 @@
 			<label>Model color <input v-model="appearance.color" type="color"></label>
 			<label><input v-model="transparent" type="checkbox"> Transparent background</label>
 			<label v-if="!transparent">Background color <input v-model="backgroundColor" type="color"></label>
-			<label>Lighting {{ appearance.light }}% <input v-model.number="appearance.light" type="range" min="50" max="200"></label>
-			<label>Relief {{ appearance.relief }}% <input v-model.number="appearance.relief" type="range" min="0" max="200"></label>
-			<label>Padding {{ appearance.padding }}% <input v-model.number="appearance.padding" type="range" min="2" max="20"></label>
+			<label>Lighting {{ appearance.light }}% <input v-model.number="appearance.light" type="range" min="50"
+					max="200"></label>
+			<label>Relief {{ appearance.relief }}% <input v-model.number="appearance.relief" type="range" min="0"
+					max="200"></label>
+			<label>Padding {{ appearance.padding }}% <input v-model.number="appearance.padding" type="range" min="2"
+					max="20"></label>
 			<NcButton :disabled="savingAppearance || !appearanceLoaded" @click="saveAppearance">
 				{{ t('threedviewer', 'Save') }}
 			</NcButton>
