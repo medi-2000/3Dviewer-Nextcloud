@@ -26,7 +26,9 @@ const BUDGETS = [
   // 5900 raw since the viewer's warnings are shown in Files and on public links (#377): the
   // share page loads the toasts with the first one, an import this file lists with its
   // preloads; with the skipped-files notice of #376 it came to 5,803 B, 1.8 KB gzip.
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 5900, maxGzip: 2100 },
+  // 6100 raw for the shared print appearance preload and evicted-thumbnail restoration.
+  // Measured 5.96 kB raw / 1.89 kB gzip; compressed budget is unchanged.
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6100, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
