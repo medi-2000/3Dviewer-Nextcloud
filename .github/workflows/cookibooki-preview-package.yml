@@ -1,0 +1,37 @@
+name: CooKiBooKi preview test package
+on:
+  push:
+    branches:
+      - feature/cookibooki-print-thumbnails
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test -- --runInBand tests/unit/thumbnails
+      - run: npm run build
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+      - run: php -l lib/Controller/SettingsController.php
+      - run: composer install --no-dev --no-scripts --optimize-autoloader --prefer-dist
+      - name: Package (no publish or deploy)
+        run: |
+          mkdir -p "$RUNNER_TEMP/package/threedviewer"
+          rsync -a ./ "$RUNNER_TEMP/package/threedviewer/" --exclude .git/ --exclude .github/ --exclude node_modules/ --exclude tests/ --exclude docs/ --exclude scripts/ --exclude vendor-bin/ --exclude dist/ --exclude '*.map'
+          tar -czf "$RUNNER_TEMP/threedviewer-cookibooki-test.tar.gz" -C "$RUNNER_TEMP/package" threedviewer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: threedviewer-cookibooki-test
+          path: ${{ runner.temp }}/threedviewer-cookibooki-test.tar.gz
+          if-no-files-found: error

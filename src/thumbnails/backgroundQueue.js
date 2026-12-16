@@ -314,6 +314,7 @@ export function createBackgroundQueue(deps) {
 					buffer: await mainFile.arrayBuffer(),
 					additionalFiles: dependencies,
 					name: status.name,
+					...(settings.appearance ? { appearance: settings.appearance } : {}),
 					measure: !status.hasStats,
 					onStats: (measured) => { stats = measured },
 				},

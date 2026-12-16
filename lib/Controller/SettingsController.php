@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Controller;
 
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IConfig;
 use OCP\IRequest;
@@ -67,6 +68,48 @@ class SettingsController extends Controller
         $this->config->setUserValue($userId, $this->appName, 'user_preferences', json_encode($settings));
 
         return new DataResponse([]);
+    }
+
+    /** Read the shared print thumbnail appearance; it is not a user preference. */
+    #[NoAdminRequired]
+    #[FrontpageRoute(verb: 'GET', url: '/print-appearance')]
+    public function getPrintAppearance(): DataResponse
+    {
+        $raw = json_decode($this->config->getAppValue($this->appName, 'print_appearance', '{}'), true);
+        return new DataResponse(['appearance' => $this->normalizePrintAppearance(is_array($raw) ? $raw : [])]);
+    }
+
+    /** Only administrators can change the appearance shared by all users. */
+    #[FrontpageRoute(verb: 'PUT', url: '/print-appearance')]
+    public function savePrintAppearance(): DataResponse
+    {
+        $raw = $this->request->getParam('appearance');
+        if (!is_array($raw)) {
+            return new DataResponse(['error' => 'Invalid appearance'], 400);
+        }
+        $appearance = $this->normalizePrintAppearance($raw);
+        $this->config->setAppValue($this->appName, 'print_appearance', json_encode($appearance));
+        return new DataResponse(['appearance' => $appearance]);
+    }
+
+    private function normalizePrintAppearance(array $raw): array
+    {
+        $view = $raw['view'] ?? null;
+        $color = $raw['color'] ?? null;
+        $background = $raw['background'] ?? null;
+        $number = static function (string $key, int $min, int $max, int $default) use ($raw): int {
+            $value = $raw[$key] ?? null;
+            return is_int($value) && $value >= $min && $value <= $max ? $value : $default;
+        };
+        $isColor = static fn (mixed $value): bool => is_string($value) && preg_match('/^#[0-9a-f]{6}$/iD', $value) === 1;
+        return [
+            'view' => in_array($view, ['top', 'isometric', 'front', 'right'], true) ? $view : 'top',
+            'color' => $isColor($color) ? $color : '#69b5dc',
+            'background' => $isColor($background) || $background === 'transparent' ? $background : 'transparent',
+            'light' => $number('light', 50, 200, 100),
+            'relief' => $number('relief', 0, 200, 100),
+            'padding' => $number('padding', 2, 20, 5),
+        ];
     }
 
     /**

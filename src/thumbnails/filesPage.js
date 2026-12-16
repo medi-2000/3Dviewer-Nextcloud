@@ -222,6 +222,10 @@ export function swapRowIcon(root, fileId, blob) {
 	if (thumbnailUrls.size > MAX_REMEMBERED) {
 		const [oldestId, oldestUrl] = thumbnailUrls.entries().next().value
 		thumbnailUrls.delete(oldestId)
+		// Do not leave an img pointing at an already revoked object URL.
+		for (const img of root.querySelectorAll(`img.${THUMBNAIL_CLASS}`)) {
+			if (img.dataset.fileid === String(oldestId)) removeThumbnail(img)
+		}
 		URL.revokeObjectURL(oldestUrl)
 	}
 

@@ -147,7 +147,7 @@ self.onmessage = async ({ data }) => {
 		answerProbe()
 		return
 	}
-	const { extension, buffer, additionalFiles = [], filePaths = [], appWebRoot, name, measure = false, statsOnly = false } = data
+	const { extension, buffer, additionalFiles = [], filePaths = [], appWebRoot, name, measure = false, statsOnly = false, appearance } = data
 	additionalFiles.forEach((file, i) => {
 		const { relativePath, usdKeys } = filePaths[i] ?? {}
 		if (relativePath) {
@@ -208,6 +208,8 @@ self.onmessage = async ({ data }) => {
 		const blob = await renderThumbnail(result.object3D, {
 			canvas: new OffscreenCanvas(SIZE, SIZE),
 			size: SIZE,
+			extension,
+			appearance,
 		})
 		self.postMessage({ ok: true, blob, stats })
 	} catch (error) {
