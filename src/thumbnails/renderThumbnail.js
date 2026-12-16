@@ -141,7 +141,9 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 		// relative to the scene, which is what both the fit and the render use.
 		scene.add(object3D)
 		moved = true
-		if (!print) addDefaultLights(scene)
+		if (!print) {
+			addDefaultLights(scene)
+		}
 
 		// The model as it is, whatever a viewer tool is showing of it, for the fit as well
 		// as the render: a part a tool moved is framed where the model puts it
@@ -151,7 +153,9 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 		if (print) {
 				const box = new Box3().setFromObject(object3D)
 				const fit = printCameraFit(box.min.toArray(), box.max.toArray(), profile)
-				if (!fit) throw new EmptyModelError()
+				if (!fit) {
+					throw new EmptyModelError()
+				}
 				const { radius, near, far, position, center, up, right, direction } = fit
 				camera = new OrthographicCamera(-radius, radius, radius, -radius, near, far)
 				camera.position.set(...position)
@@ -166,15 +170,24 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 				scene.add(key, key.target)
 				// A temporary override avoids changing the user's materials or geometry.
 				// Depth shading differentiates recessed surfaces even in a true top view.
-				printMaterial = new MeshStandardMaterial({ color: profile.color, roughness: 0.85, metalness: 0, side: DoubleSide })
-				printMaterial.onBeforeCompile = (shader) => {
-					shader.uniforms.printRelief = { value: 0.28 * profile.relief / 100 }
-					shader.fragmentShader = 'uniform float printRelief;\n' + shader.fragmentShader.replace(
-						'#include <color_fragment>',
-						'#include <color_fragment>\n diffuseColor.rgb *= 1.0 - printRelief * clamp(gl_FragCoord.z, 0.0, 1.0);',
-					)
+				let textured = false
+				object3D.traverse((part) => {
+					const materials = Array.isArray(part.material) ? part.material : [part.material]
+					if (materials.some(material => material?.map || material?.vertexColors)) {
+						textured = true
+					}
+				})
+				if (!textured) {
+					printMaterial = new MeshStandardMaterial({ color: profile.color, roughness: 0.85, metalness: 0, side: DoubleSide })
+					printMaterial.onBeforeCompile = (shader) => {
+						shader.uniforms.printRelief = { value: 0.28 * profile.relief / 100 }
+						shader.fragmentShader = 'uniform float printRelief;\n' + shader.fragmentShader.replace(
+							'#include <color_fragment>',
+							'#include <color_fragment>\n diffuseColor.rgb *= 1.0 - printRelief * clamp(gl_FragCoord.z, 0.0, 1.0);',
+						)
+					}
+					scene.overrideMaterial = printMaterial
 				}
-				scene.overrideMaterial = printMaterial
 				renderer.render(scene, camera)
 				return
 			}

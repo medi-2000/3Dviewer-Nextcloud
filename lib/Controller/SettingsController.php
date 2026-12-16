@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Controller;
 
 use OCP\AppFramework\Controller;
-use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IConfig;
 use OCP\IRequest;
@@ -76,6 +76,7 @@ class SettingsController extends Controller
     public function getPrintAppearance(): DataResponse
     {
         $raw = json_decode($this->config->getAppValue($this->appName, 'print_appearance', '{}'), true);
+
         return new DataResponse(['appearance' => $this->normalizePrintAppearance(is_array($raw) ? $raw : [])]);
     }
 
@@ -89,6 +90,7 @@ class SettingsController extends Controller
         }
         $appearance = $this->normalizePrintAppearance($raw);
         $this->config->setAppValue($this->appName, 'print_appearance', json_encode($appearance));
+
         return new DataResponse(['appearance' => $appearance]);
     }
 
@@ -99,9 +101,11 @@ class SettingsController extends Controller
         $background = $raw['background'] ?? null;
         $number = static function (string $key, int $min, int $max, int $default) use ($raw): int {
             $value = $raw[$key] ?? null;
+
             return is_int($value) && $value >= $min && $value <= $max ? $value : $default;
         };
         $isColor = static fn (mixed $value): bool => is_string($value) && preg_match('/^#[0-9a-f]{6}$/iD', $value) === 1;
+
         return [
             'view' => in_array($view, ['top', 'isometric', 'front', 'right'], true) ? $view : 'top',
             'color' => $isColor($color) ? $color : '#69b5dc',
