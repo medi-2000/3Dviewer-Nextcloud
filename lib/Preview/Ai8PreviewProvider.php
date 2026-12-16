@@ -17,6 +17,7 @@ class Ai8PreviewProvider implements IProviderV2
 {
     public const MIME_REGEX = '/^application\/(postscript|illustrator|x-illustrator|x-ai8|eps|x-eps)$/i';
 
+    /** @psalm-suppress PossiblyUnusedMethod Constructed by Nextcloud DI */
     public function __construct(
         private readonly Ai8PreviewWorker $worker,
         private readonly ThumbnailService $thumbnails,
@@ -42,11 +43,13 @@ class Ai8PreviewProvider implements IProviderV2
 
     public function isAvailable(FileInfo $file): bool
     {
-        if (!$this->supports($file) || !$file->getId() || !$file->getEtag()) {
+        $id = $file->getId();
+        if (!$this->supports($file) || $id === null || $id <= 0 || $file->getEtag() === '') {
             return false;
         }
+
         try {
-            return $this->thumbnails->has($file->getId(), $this->key($file)) || $this->worker->isReady();
+            return $this->thumbnails->has($id, $this->key($file)) || $this->worker->isReady();
         } catch (\Throwable $e) {
             return false;
         }
@@ -54,9 +57,10 @@ class Ai8PreviewProvider implements IProviderV2
 
     public function getThumbnail(File $file, int $maxX, int $maxY): ?IImage
     {
-        if (!$this->supports($file) || !$file->getId() || !$file->getEtag() || $maxX < 1 || $maxY < 1) {
+        if (!$this->supports($file) || $file->getId() <= 0 || $file->getEtag() === '' || $maxX < 1 || $maxY < 1) {
             return null;
         }
+
         try {
             $id = $file->getId();
             $etag = $file->getEtag();
@@ -83,16 +87,25 @@ class Ai8PreviewProvider implements IProviderV2
             if ($image->width() > $maxX || $image->height() > $maxY) {
                 $image->resize(min($maxX, $maxY));
             }
+
             return $image;
         } catch (\Throwable $e) {
             $this->logger->warning('AI8 preview unavailable', ['exception' => $e]);
+
             return null;
         }
     }
 
+    /**
+     * OCP\Image extends the server-only OC\Image which is absent from OCP stubs.
+     * @psalm-suppress MissingDependency
+     * @psalm-suppress MixedAssignment
+     */
     protected function createImage(string $data): ?IImage
     {
+        /** @var IImage $image */
         $image = new \OCP\Image();
+
         return $image->loadFromData($data) ? $image : null;
     }
 }

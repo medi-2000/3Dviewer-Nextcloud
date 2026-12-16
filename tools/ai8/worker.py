@@ -67,6 +67,7 @@ def main():
     spool = Path("/spool")
     while True:
         try:
+            (spool / 'ready').touch()
             reap(spool)
             if not process_one(spool):
                 time.sleep(0.1)

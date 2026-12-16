@@ -15,6 +15,7 @@ class Ai8PreviewWorker
 {
     public const MAX_INPUT = 33554432;
 
+    /** @psalm-suppress PossiblyUnusedMethod Constructed by Nextcloud DI */
     public function __construct(private readonly IConfig $config)
     {
     }
@@ -27,7 +28,14 @@ class Ai8PreviewWorker
     public function isReady(): bool
     {
         $path = $this->spool();
-        return $path !== '' && is_dir($path) && is_writable($path);
+        if ($path === '' || !is_dir($path) || !is_writable($path)) {
+            return false;
+        }
+        $heartbeat = $path . '/ready';
+        clearstatcache(true, $heartbeat);
+        $updated = is_file($heartbeat) ? filemtime($heartbeat) : false;
+
+        return $updated !== false && time() - $updated < 30;
     }
 
     public function background(): string
@@ -48,6 +56,7 @@ class Ai8PreviewWorker
         }
         if (!flock($lock, LOCK_EX | LOCK_NB)) {
             fclose($lock);
+
             return null;
         }
         $id = bin2hex(random_bytes(16)) . '-' . $this->background();
@@ -55,16 +64,19 @@ class Ai8PreviewWorker
         $request = $path . '/' . $id . '.ps';
         $result = $path . '/' . $id . '.png';
         $error = $path . '/' . $id . '.error';
+
         try {
             $input = $file->fopen('r');
             if (!is_resource($input)) {
                 return null;
             }
+
             try {
                 $output = fopen($temp, 'xb');
                 if ($output === false) {
                     return null;
                 }
+
                 try {
                     chmod($temp, 0600);
                     $copied = stream_copy_to_stream($input, $output, self::MAX_INPUT + 1);
@@ -83,6 +95,7 @@ class Ai8PreviewWorker
                 clearstatcache(true, $error);
                 if (is_file($result)) {
                     $bytes = file_get_contents($result, false, null, 0, ThumbnailService::MAX_BYTES + 1);
+
                     return is_string($bytes) && strlen($bytes) <= ThumbnailService::MAX_BYTES ? $bytes : null;
                 }
                 if (is_file($error)) {
@@ -90,6 +103,7 @@ class Ai8PreviewWorker
                 }
                 usleep(100000);
             } while (hrtime(true) < $deadline);
+
             return null;
         } finally {
             foreach ([$temp, $request, $result, $error] as $entry) {

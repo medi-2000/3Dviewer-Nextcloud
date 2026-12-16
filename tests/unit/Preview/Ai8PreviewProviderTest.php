@@ -13,6 +13,11 @@ use OCP\IImage;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
+/**
+ * PHPUnit is installed in its own composer-bin environment, not the Psalm one.
+ * @psalm-suppress UndefinedClass
+ * @psalm-suppress UnusedClass
+ */
 class Ai8PreviewProviderTest extends TestCase
 {
     private function file(string $name): File
@@ -22,6 +27,7 @@ class Ai8PreviewProviderTest extends TestCase
         $file->method('getSize')->willReturn(100);
         $file->method('getId')->willReturn(42);
         $file->method('getEtag')->willReturn('etag');
+
         return $file;
     }
 
@@ -32,6 +38,7 @@ class Ai8PreviewProviderTest extends TestCase
         };
         $header = pack('NNCCCCC', 512, 512, 8, 6, 0, 0, 0);
         $raw = str_repeat("\0", 512 * (512 * 4 + 1));
+
         return "\x89PNG\r\n\x1a\n" . $chunk('IHDR', $header) . $chunk('IDAT', gzcompress($raw)) . $chunk('IEND', '');
     }
 
