@@ -66,5 +66,8 @@ export function printCameraFit(min, max, raw) {
 		position: center.map((v, i) => v + direction[i] * distance),
 		near: radius,
 		far: distance + depth + gap,
+		// Actual model depth in normalized device coordinates, not the whole padded frustum.
+		depthMin: gap / (distance + depth + gap - radius),
+		depthSpan: 2 * depth / (distance + depth + gap - radius),
 	}
 }

@@ -23,6 +23,14 @@ describe('print preview profile and camera', () => {
 			}
 		}
 	})
+	it.each([0.1, 1, 100])('normalizes the occupied depth for height %s', height => {
+		const fit = printCameraFit([-50, 0, -40], [50, height, 40])
+		const top = (fit.position[1] - height - fit.near) / (fit.far - fit.near)
+		const bottom = (fit.position[1] - fit.near) / (fit.far - fit.near)
+		expect(fit.depthMin).toBeCloseTo(top)
+		expect(fit.depthSpan).toBeCloseTo(bottom - top)
+		expect(fit.depthMin + fit.depthSpan).toBeLessThanOrEqual(1)
+	})
 	it('rejects invalid bounds and sanitizes invalid settings', () => {
 		expect(printCameraFit([0, 0, 0], [0, 0, 0])).toBeNull()
 		expect(printCameraFit([0, 0, 0], [Infinity, 1, 1])).toBeNull()
