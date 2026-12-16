@@ -54,10 +54,19 @@ class Ai8PreviewWorker
         if ($lock === false) {
             return null;
         }
-        if (!flock($lock, LOCK_EX | LOCK_NB)) {
-            fclose($lock);
+        // Folder views request several previews simultaneously. Do not return
+        // a MIME fallback merely because another request is rendering.
+        // Bound the queue wait and the total request time; only one input is
+        // staged at any time, preserving the worker's resource limits.
+        $started = hrtime(true);
+        $lockDeadline = $started + 15000000000;
+        while (!flock($lock, LOCK_EX | LOCK_NB)) {
+            if (hrtime(true) >= $lockDeadline) {
+                fclose($lock);
 
-            return null;
+                return null;
+            }
+            usleep(100000);
         }
         $id = bin2hex(random_bytes(16)) . '-' . $this->background();
         $temp = $path . '/' . $id . '.part';
@@ -89,7 +98,7 @@ class Ai8PreviewWorker
             if ($copied === false || $copied <= 0 || $copied > self::MAX_INPUT || !rename($temp, $request)) {
                 return null;
             }
-            $deadline = hrtime(true) + 20000000000;
+            $deadline = min(hrtime(true) + 20000000000, $started + 25000000000);
             do {
                 clearstatcache(true, $result);
                 clearstatcache(true, $error);
