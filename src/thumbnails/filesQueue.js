@@ -41,9 +41,10 @@ export async function createFilesQueue({ env, onThumbnail }) {
 	if (!settings.background) {
 		return null
 	}
-	settings.appearance = await loadPrintAppearance()
+	const appearance = await loadPrintAppearance()
 	return createBackgroundQueue({
 		settings,
+		appearance,
 		api: { fetchStatus, uploadThumbnail, uploadModelStats },
 		load: loadModelForBackground,
 		render: renderInWorker,

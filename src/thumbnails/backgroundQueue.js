@@ -52,6 +52,7 @@ const BREAKER_LIMIT = 3
  * @typedef {object} BackgroundQueueDeps
  * @property {import('./thumbnailSettings.js').ThumbnailSettings} settings - Limits to work within
  * @property {object} api - Server calls
+ * @property {object} [appearance] - Shared print thumbnail profile
  * @property {(fileIds: number[]) => Promise<Map<number, ThumbnailStatus>>} api.fetchStatus - See thumbnailApi.js
  * @property {(fileId: number, etag: string, blob: Blob) => Promise<string>} api.uploadThumbnail - See thumbnailApi.js
  * @property {(fileId: number, etag: string, stats: object) => Promise<string>} [api.uploadModelStats] - See
@@ -314,7 +315,7 @@ export function createBackgroundQueue(deps) {
 					buffer: await mainFile.arrayBuffer(),
 					additionalFiles: dependencies,
 					name: status.name,
-					...(settings.appearance ? { appearance: settings.appearance } : {}),
+					...(deps.appearance ? { appearance: deps.appearance } : {}),
 					measure: !status.hasStats,
 					onStats: (measured) => { stats = measured },
 				},
